@@ -246,25 +246,29 @@ function jobCard() {
 }
 
 function todo() {
-  // What needs Servin now, most urgent first; at most three lines.
+  // What needs Servin now, most urgent first: customers waiting (late, ready, due, new site requests),
+  // then prices, then setup and sync. Only the first line shows on the showcase; the rest open on tap.
   const L = [];
-  const next = setupSteps(S.settings, S.products).find(s => !s.done);
-  if (next) L.push({ tone: 'o', t: next.text, d: 'قدم بعدی برای راه‌اندازی', act: next.id === 'first' ? 'new' : 'settings' });
-  for (const g of marketGap(S.settings, S.market)) L.push({ tone: 'o', t: `${MARKET_NAME[g.id]} ${Math.abs(Math.round(g.pct * 100))}٪ ${g.pct > 0 ? 'گران‌تر' : 'ارزان‌تر'} شده است`, d: `بازار ${plain(g.market)}، ثبت‌شده ${plain(g.saved)} تومان هر گرم`, act: 'market:' + g.id, btn: 'به‌روز کن' });
-  const freshReq = S.requests.filter(isNew).length;
-  if (freshReq) L.push({ tone: 'o', t: `${freshReq} درخواست تازه از سایت`, d: 'سفارش اختصاصی، خرید یا سؤال؛ برای دیدن بزنید', act: 'requests' });
-  for (const a of orderAlerts(S.orders).slice(0, 2)) {
+  const al = orderAlerts(S.orders).slice(0, 3);
+  for (const a of al) {
     const o = a.o, who = (custOf(o.customerId) || {}).name || 'مشتری';
     L.push(a.kind === 'ready' ? { tone: 'o', t: `«${orderTitle(o)}» آماده است`, d: `به ${who} خبر دهید؛ بعد از تحویل، «تحویل و تسویه»`, act: 'order:' + o.id }
       : a.kind === 'late' ? { tone: 'r', t: `تحویل «${orderTitle(o)}» ${a.days} روز عقب افتاده`, d: `${who}؛ ${STAGE_NAME[o.stage]}`, act: 'order:' + o.id }
       : { tone: 'o', t: `تحویل «${orderTitle(o)}» ${a.days ? `${a.days} روز دیگر` : 'امروز'}`, d: `${who}؛ ${STAGE_NAME[o.stage]}`, act: 'order:' + o.id });
   }
+  // Late orders first, then ready, then due soon (orderAlerts' own order); site requests after a late one.
+  const freshReq = S.requests.filter(isNew).length;
+  if (freshReq) L.splice(al.length && al[0].kind === 'late' ? 1 : 0, 0, { tone: 'o', t: `${freshReq} درخواست تازه از سایت`, d: 'سفارش اختصاصی، خرید یا سؤال؛ برای دیدن بزنید', act: 'requests' });
+  if (sync.state.key && sync.state.status === 'error') L.push({ tone: 'r', t: 'همگام‌سازی انجام نشد', d: sync.state.error, act: 'settings' });
+  for (const g of marketGap(S.settings, S.market)) L.push({ tone: 'o', t: `${MARKET_NAME[g.id]} ${Math.abs(Math.round(g.pct * 100))}٪ ${g.pct > 0 ? 'گران‌تر' : 'ارزان‌تر'} شده است`, d: `بازار ${plain(g.market)}، ثبت‌شده ${plain(g.saved)} تومان هر گرم`, act: 'market:' + g.id, btn: 'به‌روز کن' });
   const dr = drifted(S.products, S.settings);
   if (dr.length) L.push({ tone: 'o', t: `${dr.length} قیمت تازه منتظر تأیید است`, d: 'برای دیدن قیمت قبلی و تازه بزنید', act: 'drift' });
+  const next = setupSteps(S.settings, S.products).find(s => !s.done);
+  // Setup comes right after anything a customer is waiting for.
+  if (next) L.splice(al.length + (freshReq ? 1 : 0), 0, { tone: 'o', t: next.text, d: 'قدم بعدی برای راه‌اندازی', act: next.id === 'first' ? 'new' : 'settings' });
   if (sync.state.key && !S.who) L.push({ tone: 'o', t: 'بگویید این گوشی مال کیست', d: 'تا در تاریخچه معلوم باشد چه کسی چه کرده', act: 'settings' });
   if (!sync.state.key) L.push({ tone: 'o', t: 'حساب مشترک را وصل کنید', d: 'تا گوشی شما و سروین همیشه یکی باشند', act: 'settings' });
-  else if (sync.state.status === 'error') L.push({ tone: 'r', t: 'همگام‌سازی انجام نشد', d: sync.state.error, act: 'settings' });
-  return L.slice(0, 3);
+  return L.slice(0, 5);
 }
 
 function viewHome() {

@@ -38,6 +38,7 @@ const OUT = (process.env.OUT || '/tmp/seenzhin-shots/');
     await pg.reload(); await pg.waitForTimeout(1200);
     await pg.screenshot({ path: OUT + scheme + '-home.png' });
     await pg.screenshot({ path: OUT + scheme + '-home-full.png', fullPage: true });
+    if (await pg.locator('[data-todomore]').count()) { await pg.click('[data-todomore]'); await pg.waitForTimeout(300); }
     await pg.click('[data-act="drift"]'); await pg.waitForTimeout(500);
     await pg.screenshot({ path: OUT + scheme + '-drift.png' });
     await pg.click('.panel [data-back]'); await pg.waitForTimeout(400);
