@@ -8,12 +8,13 @@ import { insights, suggestInvoice, marketGap, shownPrice, jobsFor } from './anal
 import { totals, nextNumber, noFa, STATUS_NAME, renderInvoice } from './invoice.js';
 import { sync } from './sync.js';
 import { siteMissing, siteCatalog, catalogFile } from './site.js';
+import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct } from './requests.js';
 import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, metalBought, recurringDue } from './money.js';
 import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts } from './orders.js';
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۲۸';
+const APP_VERSION = '۲۹';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -49,11 +50,12 @@ const timeFa = ts => { const d = new Date(ts); return new Intl.DateTimeFormat('f
 
 // ---------- undo: every change that matters can be taken back for a few seconds ----------
 // snap() copies the records an action is about to change; the returned function puts them back exactly.
-async function snap({ products = [], invoices = [], photos = [], settings = false, customers = [], orders = [], expenses = [] }) {
-  const keep = { p: [], i: [], ph: [], c: [], o: [], x: [], st: settings ? JSON.parse(JSON.stringify(S.settings)) : null };
+async function snap({ products = [], invoices = [], photos = [], settings = false, customers = [], orders = [], expenses = [], requests = [] }) {
+  const keep = { p: [], i: [], ph: [], c: [], o: [], x: [], q: [], st: settings ? JSON.parse(JSON.stringify(S.settings)) : null };
   for (const id of customers) keep.c.push([id, await db.getOne('customers', id)]);
   for (const id of orders) keep.o.push([id, await db.getOne('orders', id)]);
   for (const id of expenses) keep.x.push([id, await db.getOne('expenses', id)]);
+  for (const id of requests) keep.q.push([id, await db.getOne('requests', id)]);
   for (const id of products) keep.p.push([id, await db.getOne('products', id)]);
   for (const id of invoices) keep.i.push([id, await db.getOne('invoices', id)]);
   for (const id of photos) keep.ph.push([id, await db.getOne('photos', id)]);
@@ -64,6 +66,7 @@ async function snap({ products = [], invoices = [], photos = [], settings = fals
     for (const [id, v] of keep.c) v ? await db.put('customers', { ...v, updatedAt: Date.now() }) : await db.del('customers', id);
     for (const [id, v] of keep.o) v ? await db.put('orders', { ...v, updatedAt: Date.now() }) : await db.del('orders', id);
     for (const [id, v] of keep.x) v ? await db.put('expenses', { ...v, updatedAt: Date.now() }) : await db.del('expenses', id);
+    for (const [id, v] of keep.q) v ? await db.put('requests', { ...v, updatedAt: new Date().toISOString() }) : await db.del('requests', id);
     if ((keep.o.length || keep.c.length) && $('#sheet').classList.contains('open') && (S.ord || S.cust)) { S.ord = null; S.cust = null; closeSheet(); }
     if (keep.st) { S.settings = keep.st; await saveSettings(); }
     await load(); render();
@@ -83,7 +86,7 @@ function goBack() {
     if (S.ed && S.ed.step > 0 && S.ed.step < 4) { S.ed.step--; drawEditor(); $('#sheet .panel').scrollTop = 0; return; }
     S.inv = null; S.preview = null;
     if (S.ed) return closeEditor();
-    const wasOrd = S.ord || S.cust || S.exp; S.ord = null; S.cust = null; S.exp = null;
+    const wasOrd = S.ord || S.cust || S.exp || S.req; S.ord = null; S.cust = null; S.exp = null; S.req = null;
     closeSheet(); if (wasOrd) render(); return;
   }
   const prev = (S.tabs || []).pop();
@@ -109,6 +112,7 @@ async function load() {
   S.invoices = (await db.all('invoices')).sort((a, b) => b.date - a.date);
   S.customers = (await db.all('customers')).sort((a, b) => b.createdAt - a.createdAt);
   S.orders = (await db.all('orders')).sort((a, b) => b.createdAt - a.createdAt);
+  S.requests = await db.all('requests');
   S.expenses = (await db.all('expenses')).sort((a, b) => b.date - a.date);
   const lg = await db.get('logo');
   S.logo = lg ? URL.createObjectURL(lg) : null;
@@ -247,6 +251,8 @@ function todo() {
   const next = setupSteps(S.settings, S.products).find(s => !s.done);
   if (next) L.push({ tone: 'o', t: next.text, d: 'قدم بعدی برای راه‌اندازی', act: next.id === 'first' ? 'new' : 'settings' });
   for (const g of marketGap(S.settings, S.market)) L.push({ tone: 'o', t: `${MARKET_NAME[g.id]} ${Math.abs(Math.round(g.pct * 100))}٪ ${g.pct > 0 ? 'گران‌تر' : 'ارزان‌تر'} شده است`, d: `بازار ${plain(g.market)}، ثبت‌شده ${plain(g.saved)} تومان هر گرم`, act: 'market:' + g.id, btn: 'به‌روز کن' });
+  const freshReq = S.requests.filter(isNew).length;
+  if (freshReq) L.push({ tone: 'o', t: `${freshReq} درخواست تازه از سایت`, d: 'سفارش اختصاصی، خرید یا سؤال؛ برای دیدن بزنید', act: 'requests' });
   for (const a of orderAlerts(S.orders).slice(0, 2)) {
     const o = a.o, who = (custOf(o.customerId) || {}).name || 'مشتری';
     L.push(a.kind === 'ready' ? { tone: 'o', t: `«${orderTitle(o)}» آماده است`, d: `به ${who} خبر دهید؛ بعد از تحویل، «تحویل و تسویه»`, act: 'order:' + o.id }
@@ -443,6 +449,7 @@ async function saveInvoice() {
   if (t.status === 'paid') for (const it of d.items) if (it.cost == null) it.cost = costOf(it, d);
   // The buyer is a customer (found by phone, then name, or made new).
   const c = await linkCustomer(d.customer.name, d.customer.phone);
+  if (S.inv.fromReq) { await markRequest(S.inv.fromReq, 'invoice', { invoiceId: d.id }); S.inv.fromReq = null; }
   d.customerId = c ? c.id : null;
   // A custom order's invoice paid in full: the order is delivered.
   const ord = d.orderId && S.orders.find(o => o.id === d.orderId);
@@ -512,7 +519,7 @@ const SV = [['inv', 'فاکتورها'], ['ord', 'سفارش‌ها'], ['cust', 
 function viewSales() {
   const sv = S.sv || 'inv';
   const add = { inv: ['inew', 'فاکتور'], ord: ['onew', 'سفارش'], cust: ['cnew', 'مشتری'] }[sv];
-  const openN = S.orders.filter(isOpen).length;
+  const openN = S.orders.filter(isOpen).length + S.requests.filter(isNew).length;
   let h = head('فروش', 'فاکتور، سفارش و مشتری', `<button class="add-pill" data-${add[0]}>${svg('plus')}<span>${add[1]}</span></button>`);
   h += `<div class="seg enter">${SV.map(([id, n]) => `<button class="${sv === id ? 'on' : ''}" data-sv="${id}">${n}${id === 'ord' && openN ? ` <i>${faDigits(openN)}</i>` : ''}</button>`).join('')}</div>`;
   return h + (sv === 'ord' ? ordersList() : sv === 'cust' ? customersList() : invoicesList());
@@ -545,6 +552,7 @@ function ordersList() {
   let h = `<section class="hero enter"><span class="hero-k">سفارش‌های باز</span>
     <div class="hero-n ${open.length ? '' : 'empty'}"><b>${open.length ? faDigits(open.length) : 'سفارش بازی نیست'}</b>${open.length ? '<small>سفارش</small>' : ''}</div>
     <span class="hero-s">${say(held ? `${plain(held)} تومان بیعانه گرفته شده؛ قیمت فلزشان قفل است` : 'سفارش سفارشی: قیمت برآوردی، بیعانه، ساخت و تحویل')}</span></section>`;
+  h += requestsBox();
   if (!S.orders.length) return h + `<div class="empty enter"><p>مشتری چیزی سفارش داد؟ همین‌جا ثبتش کنید؛ قیمت برآوردی و بیعانهٔ منصفانه خودکار حساب می‌شود.</p><button class="btn" data-onew>اولین سفارش</button></div>`;
   if (open.length) h += `<div class="stitle">در جریان</div><div class="group enter">${open.map(ocell).join('')}</div>`;
   if (past.length) h += `<div class="stitle">تمام‌شده</div><div class="group enter">${past.map(ocell).join('')}</div>`;
@@ -687,6 +695,7 @@ async function commitOrder(what) {
   if (c) o.customerId = c.id;
   await putOrder(o); S.ord.edit = true;
   logEvent(`${orderNo(o)}${c ? ` (${c.name})` : ''}: ${what}`);
+  if (S.ord.fromReq) { await markRequest(S.ord.fromReq, 'order', { orderId: o.id }); S.ord.fromReq = null; }
 }
 async function stageTo(stage) {
   const o = S.ord.d, now = Date.now(), r = orderPrice(o, S.settings);
@@ -743,6 +752,63 @@ async function cancelOrder() {
   o.stage = 'cancelled'; o.cancelledAt = now;
   await commitOrder(back ? `لغو شد؛ ${plain(paid)} تومان بیعانه برگشت` : 'لغو شد؛ بیعانه نگه داشته شد');
   drawOrder(); offerUndo('سفارش لغو شد', undo);
+}
+
+// ---------- requests from the website (decision 26) ----------
+// They arrive through sync from the site's forms. Servin decides: an order, an invoice, an answer, or the bin.
+const reqWhen = q => { const d = new Date(q.createdAt); return isNaN(d) ? '' : timeFa(d.getTime()); };
+const reqContact = q => [q.phone ? faDigits(q.phone) : '', q.insta ? '@' + q.insta : ''].filter(Boolean).join('، ');
+async function putRequest(q) {
+  q.updatedAt = new Date().toISOString();
+  await db.put('requests', q);
+  const i = S.requests.findIndex(x => x.id === q.id);
+  if (i >= 0) S.requests[i] = q; else S.requests.push(q);
+}
+async function markRequest(id, status, extra = {}) {
+  const q = S.requests.find(x => x.id === id); if (!q) return;
+  Object.assign(q, extra, { status });
+  await putRequest(q);
+  logEvent(`درخواست سایت از ${q.name}: ${REQ_STATUS[status]}`);
+}
+function requestsBox() {
+  const L = inbox(S.requests), fresh = L.filter(isNew), old = L.filter(q => !isNew(q)).slice(0, 5);
+  if (!L.length) return '';
+  const cell = q => { const p = q.productId && S.products.find(x => x.id === q.productId);
+    return `<button class="cell" data-rview="${esc(q.id)}"><span class="c-main"><b>${esc(q.name)}${p ? ` — ${esc(p.title || p.sub || '')}` : ''}</b>
+      <small>${esc(REQ_TYPE[q.type] || 'درخواست')}، ${say(reqWhen(q))}</small></span><span class="st st-${isNew(q) ? 'request' : 'done'}">${esc(REQ_STATUS[q.status || 'new'])}</span></button>`; };
+  let h = '';
+  if (fresh.length) h += `<div class="stitle">از سایت، تازه</div><div class="group enter">${fresh.map(cell).join('')}</div>`;
+  if (old.length) h += `<details class="explain more"><summary>درخواست‌های قبلی سایت</summary><div class="group">${old.map(cell).join('')}</div></details>`;
+  return h;
+}
+function openRequest(q) {
+  S.req = q.id; S.ord = null; S.cust = null; S.inv = null;
+  const p = q.productId && S.products.find(x => x.id === q.productId), ph = p && p.photos && p.photos[0] && urls.get(p.photos[0]);
+  const wa = q.phone ? q.phone.replace(/^0/, '98').replace(/^\+/, '') : '';
+  const act = nextAct(q), main = { order: 'سفارش بساز', invoice: 'فاکتور بساز', answered: 'جواب دادم' }[act];
+  openSheet(`<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button><span class="sec">از سایت، ${say(reqWhen(q))}</span></div>
+    <h2 class="q">${esc(REQ_TYPE[q.type] || 'درخواست')}</h2>
+    ${p ? `<div class="group"><button class="cell" data-edit="${esc(p.id)}">${ph ? `<img class="rq-ph" src="${ph}" alt="">` : ''}<span class="c-main"><b>${esc(p.title || p.sub || 'محصول')}</b><small>${say(`قیمت ویترین ${plain(shownPrice(p, S.settings) || 0)} تومان، ${unitsFor(p).left} عدد آماده`)}</small></span>${svg('chev')}</button></div>` : ''}
+    <div class="group"><div class="cell"><span>نام</span><b>${esc(q.name)}</b></div>
+      ${q.phone ? `<div class="cell"><span>تلفن</span><b class="ltr">${faDigits(q.phone)}</b></div>` : ''}${q.insta ? `<div class="cell"><span>اینستاگرام</span><b class="ltr">@${esc(q.insta)}</b></div>` : ''}
+      ${q.budget ? `<div class="cell"><span>بودجه</span><b>${esc(q.budget)}</b></div>` : ''}</div>
+    <div class="chips quick">${q.phone ? `<a class="chip" href="tel:${esc(q.phone)}">تماس</a><a class="chip" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">واتس‌اپ</a>` : ''}${q.insta ? `<a class="chip" href="https://instagram.com/${encodeURIComponent(q.insta)}" target="_blank" rel="noopener">اینستاگرام</a>` : ''}</div>
+    ${q.message ? `<div class="stitle">پیام</div><div class="group"><div class="cell col"><p class="rq-msg">${esc(q.message).replace(/\n/g, '<br>')}</p></div></div>` : ''}
+    <p class="foot">${isNew(q) ? 'هنوز کاری رویش انجام نشده. قیمت و بیعانه را خود اپ حساب می‌کند، نه سایت.' : `وضعیت: ${esc(REQ_STATUS[q.status])}`}</p>
+    ${S.reqMore ? `<div class="group more-menu"><button class="cell" data-rstatus="archived"><span>بایگانی</span></button><button class="cell danger" data-rstatus="spam"><span>هرزنامه است</span></button></div>` : ''}
+    <div class="ed-foot"><button class="btn ghost more" data-rmore>${S.reqMore ? 'بستن' : 'بیشتر'}</button>${isNew(q) ? `<button class="btn" data-rmain="${act}">${main}</button>` : ''}</div>`);
+}
+async function requestMain(act) {
+  const q = S.requests.find(x => x.id === S.req); if (!q) return;
+  const who = { id: null, name: q.name, phone: q.phone || '' };
+  if (act === 'order') {
+    openOrder(null, who); S.ord.fromReq = q.id;
+    S.ord.d.note = q.message ? q.message.split('\n').slice(0, 4).join('، ').slice(0, 200) : '';
+    return drawOrder();
+  }
+  if (act === 'invoice') { openInvoice(null, q.productId || null, who); S.inv.fromReq = q.id; return; }
+  const undo = await snap({ requests: [q.id] });
+  await markRequest(q.id, act); S.req = null; closeSheet(); render(); offerUndo('علامت خورد', undo);
 }
 
 // ---------- money: what came in, what went out, what stayed (per Jalali month) ----------
@@ -1193,7 +1259,7 @@ async function save() {
 async function exportAll() {
   const photos = [];
   for (const ph of await db.all('photos')) photos.push({ id: ph.id, data: await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(ph.blob); }) });
-  const blob = new Blob([JSON.stringify({ app: 'seenzhin', v: 1, at: Date.now(), settings: S.settings, products: S.products, invoices: S.invoices, customers: S.customers, orders: S.orders, expenses: S.expenses, photos })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'seenzhin', v: 1, at: Date.now(), settings: S.settings, products: S.products, invoices: S.invoices, customers: S.customers, orders: S.orders, expenses: S.expenses, requests: S.requests, photos })], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `seenzhin-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -1219,7 +1285,7 @@ async function importAll(file) {
     await db.clear('products'); await db.clear('photos');
     for (const ph of data.photos || []) await db.put('photos', { id: ph.id, blob: await (await fetch(ph.data)).blob() });
     await db.putMany('products', data.products || []);
-    for (const k of ['invoices', 'customers', 'orders', 'expenses']) if (data[k]) { await db.clear(k); await db.putMany(k, data[k]); }
+    for (const k of ['invoices', 'customers', 'orders', 'expenses', 'requests']) if (data[k]) { await db.clear(k); await db.putMany(k, data[k]); }
     await db.set('settings', data.settings);
     location.reload();
   } catch { island('این فایل پشتیبان سین ژین نیست'); }
@@ -1230,6 +1296,7 @@ async function doAct(a) {
   if (a === 'new') return openEditor(null);
   if (a === 'settings') return goTab('settings');
   if (a === 'drift') return openDrift();
+  if (a === 'requests') { S.sv = 'ord'; return goTab('sales'); }
   if (a.startsWith('order:')) { const o = S.orders.find(x => x.id === a.slice(6)); return o && openOrder(o); }
   if (a.startsWith('edit:')) return openEditor(S.products.find(p => p.id === a.slice(5)));
   if (a.startsWith('market:')) {
@@ -1253,7 +1320,7 @@ function bind() {
     if ('back' in ds) return goBack();
     if ('refresh' in ds) return refresh(t);
     if ('undo' in ds) { const f = S.undo; S.undo = null; $('#undo').classList.remove('show'); if (f) { await f(); island('برگردانده شد'); } return; }
-    if ('close' in ds) { S.inv = null; S.preview = null; if (S.ed && S.ed.order) S.ed = null; S.ord = null; S.cust = null; S.exp = null; return S.ed ? closeEditor() : (closeSheet(), render()); }
+    if ('close' in ds) { S.inv = null; S.preview = null; if (S.ed && S.ed.order) S.ed = null; S.ord = null; S.cust = null; S.exp = null; S.req = null; return S.ed ? closeEditor() : (closeSheet(), render()); }
     if ('new' in ds) return openEditor(null);
     if (ds.act) return doAct(ds.act);
     if (ds.filter) { S.filter = ds.filter; return render(); }
@@ -1330,6 +1397,12 @@ function bind() {
     if ('onew' in ds) return openOrder(null);
     if ('cnew' in ds) return openCustomer(null);
     if (ds.oview) return openOrder(S.orders.find(o => o.id === ds.oview));
+    if (ds.rview) { S.reqMore = false; return openRequest(S.requests.find(q => q.id === ds.rview)); }
+    if (S.req && !S.ord && !S.inv && !S.ed) {
+      if ('rmore' in ds) { S.reqMore = !S.reqMore; return openRequest(S.requests.find(q => q.id === S.req)); }
+      if (ds.rmain) return requestMain(ds.rmain);
+      if (ds.rstatus) { const id = S.req, undo = await snap({ requests: [id] }); await markRequest(id, ds.rstatus); S.req = null; closeSheet(); render(); return offerUndo(ds.rstatus === 'spam' ? 'به هرزنامه رفت' : 'بایگانی شد', undo); }
+    }
     if (ds.cview) return openCustomer(S.customers.find(c => c.id === ds.cview));
     if (S.cust && !S.ed) {
       if ('csave' in ds) return saveCustomer();

@@ -400,3 +400,6 @@ a.chip { text-decoration: none; color: inherit; }
 .explain.story[open] .ps-peek { display: none; }
 .ed-foot .btn.more { flex: 0 0 auto; padding-inline: 18px; }
 .more-menu .danger span { color: var(--r); }
+.rq-ph { width: 46px; height: 46px; border-radius: 12px; object-fit: cover; flex: none; }
+.rq-msg { margin: 0; line-height: 1.9; white-space: normal; }
+.ltr { direction: ltr; unicode-bidi: isolate; }

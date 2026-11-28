@@ -3,6 +3,7 @@
 اول `CLAUDE.md`، بعد `docs/DECISIONS.md` (بندهای ۱ تا ۱۶)، بعد این فایل. آنچه آنجا تصمیم شده دوباره پرسیده نشود.
 
 ## کجا هستیم
+- نسخهٔ **۲۹** روی شاخهٔ کار، منتظر «منتشر کن»: درخواست‌های سایت در اپ (بند ۲۶؛ `js/requests.js`، بخش «requests from the website» در `js/app.js`، IndexedDB نسخهٔ ۶ با `requests`). تابع سرور اعمال شده.
 - نسخهٔ منتشرشده: **۲۸** روی `main` (۱۴۰۵/۰۹/۰۷): نام «سین ژین» و صفحهٔ محصول تازه (بند ۲۵؛ `summary`، `footFor`، `refreshFoot` در `js/app.js`).
 - نسخهٔ ۲۷: تب «مالی» (بند ۲۲؛ منطق در `js/money.js`، صفحه‌ها در `js/app.js` بخش «money»، IndexedDB نسخهٔ ۵ با `expenses`).
 - نسخهٔ ۲۶: «خروجی کاتالوگ سایت» در تنظیمات (`exportCatalog`، `catalogFile` در `js/site.js`). قرارداد اپ و سایت: `docs/SITE-CONTRACT.md`. سایت در پروژهٔ دیگری ساخته می‌شود.
@@ -30,7 +31,7 @@
 - فرم محصول در «حالت سفارش» (`S.ed.order`، تنظیمات از `ES()` با فلز قفل‌شده) مشخصات سفارش را می‌گیرد.
 - `js/invoice.js`: جمع فاکتور، شماره، عدد به حروف، `renderInvoice` (canvas با عرض ۱۰۸۰).
 - `js/sync.js`: حساب مشترک (نام کاربری + رمز → کلید PBKDF2؛ «کد اتصال» برای گوشی دوم؛ «شناسهٔ حساب» ۴ حرفی).
-- `js/db.js`: IndexedDB `seenzhin` نسخهٔ ۵ (products، photos، invoices، log، customers، orders، expenses، kv).
+- `js/db.js`: IndexedDB `seenzhin` نسخهٔ ۶ (products، photos، invoices، log، customers، orders، expenses، requests، kv).
 - `sw.js`: cache-first؛ مسیر `/data/prices.json` (قیمت روز از حساب من) را رد می‌کند.
 - Supabase: پروژهٔ مشترک اکوسیستم، جدول `eco_items` با `app = 'seenzhin'`؛ RPC‌های `eco_create_space` / `eco_pull` / `eco_push`.
 
@@ -44,6 +45,7 @@ node tests/e2e/orders.cjs              # سفارش کامل: مشتری، بی�
 node tests/e2e/site.cjs                # کلید سایت، کمبودها، فیلتر ویترین، فایل کاتالوگ بدون هزینه‌ها (روشن و تیره)
 node tests/e2e/money.cjs               # هزینه‌ها، سود و جریان پول ماه، هزینهٔ ماهانه، ۵ تب در عرض گوشی
 TAG=after node tests/e2e/product.cjs  # صفحهٔ محصول: عکس قبل/بعد، دکمهٔ اصلی و منوی «بیشتر»
+node tests/e2e/requests.cjs            # درخواست‌های سایت: صندوق، سفارش، فاکتور، جواب، هرزنامه
 node tests/e2e/sync.cjs                # همگام‌سازی دو گوشی با سرور شبیه‌سازی‌شده
 node tests/e2e/site-core.cjs           # سایت: آیفون، اندروید، آیپد، لپ‌تاپ؛ همهٔ صفحه‌ها، فیلتر، گالری، فرم → /tmp/seenzhin-site-shots/
 ```
