@@ -3,8 +3,8 @@
 اول `CLAUDE.md`، بعد `docs/DECISIONS.md` (بندهای ۱ تا ۱۶)، بعد این فایل. آنچه آنجا تصمیم شده دوباره پرسیده نشود.
 
 ## کجا هستیم
-- نسخهٔ **۲۹** روی شاخهٔ کار، منتظر «منتشر کن»: درخواست‌های سایت در اپ (بند ۲۶؛ `js/requests.js`، بخش «requests from the website» در `js/app.js`، IndexedDB نسخهٔ ۶ با `requests`). تابع سرور اعمال شده.
-- نسخهٔ منتشرشده: **۲۸** روی `main` (۱۴۰۵/۰۹/۰۷): نام «سین ژین» و صفحهٔ محصول تازه (بند ۲۵؛ `summary`، `footFor`، `refreshFoot` در `js/app.js`).
+- نسخهٔ منتشرشده: **۲۹** روی `main` (۱۴۰۵/۰۹/۰۷): درخواست‌های سایت در اپ (بند ۲۶؛ `js/requests.js`، بخش «requests from the website» در `js/app.js`، IndexedDB نسخهٔ ۶ با `requests`). تابع سرور اعمال شده.
+- نسخهٔ ۲۸: نام «سین ژین» و صفحهٔ محصول تازه (بند ۲۵؛ `summary`، `footFor`، `refreshFoot` در `js/app.js`).
 - نسخهٔ ۲۷: تب «مالی» (بند ۲۲؛ منطق در `js/money.js`، صفحه‌ها در `js/app.js` بخش «money»، IndexedDB نسخهٔ ۵ با `expenses`).
 - نسخهٔ ۲۶: «خروجی کاتالوگ سایت» در تنظیمات (`exportCatalog`، `catalogFile` در `js/site.js`). قرارداد اپ و سایت: `docs/SITE-CONTRACT.md`. سایت در پروژهٔ دیگری ساخته می‌شود.
 - نسخهٔ ۲۵: کلید «روی سایت نشان بده» (بند ۲۰؛ `js/site.js`، `siteBox` در `js/app.js`).
