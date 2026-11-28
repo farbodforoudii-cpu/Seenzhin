@@ -14,7 +14,7 @@ import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPric
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۲۹';
+const APP_VERSION = '۳۰';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -241,7 +241,7 @@ function jobCard() {
   if (!x) return '';
   if (x.done) return `<div class="job done enter"><b>✓ کار امروز انجام شد</b><small>فردا یک کار کوچک تازه.</small></div>`;
   const j = x.job;
-  return `<section class="job enter"><span class="job-k">یک کار کوچک برای امروز</span><b>${say(j.title)}</b>${j.why ? `<small>${say(j.why)}</small>` : ''}
+  return `<section class="job enter"><span class="job-k">یک کار کوچک برای امروز</span><b>${say(j.title)}</b>${j.why ? `<details class="job-why"><summary>چرا؟</summary><small>${say(j.why)}</small></details>` : ''}
     <div class="job-a"><button class="btn small" data-act="${j.act}">انجامش بده</button>${j.prompt ? `<button class="btn small ghost" data-jobprompt>پرامپت برای GPT</button>` : ''}<button class="link" data-joblater>بعداً</button></div></section>`;
 }
 
@@ -276,11 +276,14 @@ function viewHome() {
   const T = todo();
   const sp = shortParts(value);
   let h = `<div class="brand-top"><img class="brand-logo" src="brand/logo-sun.png" alt="سین ژین"></div>` + head('ویترین', 'سین ژین', `<button class="add-pill" data-new>${svg('plus')}<span>محصول</span></button>`);
-  h += `<section class="hero enter"><span class="hero-k">ارزش ویترین</span>
+  // Compact on the showcase, so the products themselves are on the first screen of a phone.
+  h += `<section class="hero slim enter"><span class="hero-k">ارزش ویترین</span>
     ${value ? `<div class="hero-n"><b data-count="${value}">${sp.num}</b><small>${sp.unit}</small></div>` : `<div class="hero-n empty"><b>${stock.length ? 'هنوز قیمتی ثبت نشده' : 'خالی'}</b></div>`}
     <span class="hero-s">${say(stock.length ? `جمع قیمت فروش ${avail} عدد آماده${res ? ` و ${res} رزرو` : ''}` : 'هنوز محصولی ثبت نشده است')}</span></section>`;
   h += jobCard();
-  if (T.length) h += `<div class="stitle">کارهای امروز</div><div class="group enter">${T.map(line).join('')}</div>`;
+  // Only the most urgent line shows; the rest open on tap.
+  if (T.length) h += `<div class="group enter today">${(S.todoOpen ? T : T.slice(0, 1)).map(line).join('')}
+    ${T.length > 1 ? `<button class="cell todo-more" data-todomore><span class="sec">${S.todoOpen ? 'بستن' : say(`و ${T.length - 1} کار دیگر`)}</span>${svg('chev')}</button>` : ''}</div>`;
   if (S.products.length) {
     const onSite = S.products.filter(p => p.onSite).length;
     const cats = [{ id: 'all', name: 'همه' }, ...CATEGORIES.filter(c => S.products.some(p => p.cat === c.id)), ...(onSite ? [{ id: 'site', name: `روی سایت ${faDigits(onSite)}` }] : [])];
@@ -1324,6 +1327,7 @@ function bind() {
     if ('new' in ds) return openEditor(null);
     if (ds.act) return doAct(ds.act);
     if (ds.filter) { S.filter = ds.filter; return render(); }
+    if ('todomore' in ds) { S.todoOpen = !S.todoOpen; return render(); }
     if (ds.edit) return openEditor(S.products.find(p => p.id === ds.edit));
     if ('approve' in ds) {
       const list = drifted(S.products, S.settings), now = Date.now();

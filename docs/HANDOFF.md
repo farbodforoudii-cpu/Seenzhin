@@ -3,6 +3,7 @@
 اول `CLAUDE.md`، بعد `docs/DECISIONS.md` (بندهای ۱ تا ۱۶)، بعد این فایل. آنچه آنجا تصمیم شده دوباره پرسیده نشود.
 
 ## کجا هستیم
+- نسخهٔ **۳۰** روی شاخهٔ کار، منتظر «منتشر کن»: ویترین فشرده‌تر (بند ۲۷).
 - نسخهٔ منتشرشده: **۲۹** روی `main` (۱۴۰۵/۰۹/۰۷): درخواست‌های سایت در اپ (بند ۲۶؛ `js/requests.js`، بخش «requests from the website» در `js/app.js`، IndexedDB نسخهٔ ۶ با `requests`). تابع سرور اعمال شده.
 - نسخهٔ ۲۸: نام «سین ژین» و صفحهٔ محصول تازه (بند ۲۵؛ `summary`، `footFor`، `refreshFoot` در `js/app.js`).
 - نسخهٔ ۲۷: تب «مالی» (بند ۲۲؛ منطق در `js/money.js`، صفحه‌ها در `js/app.js` بخش «money»، IndexedDB نسخهٔ ۵ با `expenses`).
@@ -46,6 +47,7 @@ node tests/e2e/site.cjs                # کلید سایت، کمبودها، ف
 node tests/e2e/money.cjs               # هزینه‌ها، سود و جریان پول ماه، هزینهٔ ماهانه، ۵ تب در عرض گوشی
 TAG=after node tests/e2e/product.cjs  # صفحهٔ محصول: عکس قبل/بعد، دکمهٔ اصلی و منوی «بیشتر»
 node tests/e2e/requests.cjs            # درخواست‌های سایت: صندوق، سفارش، فاکتور، جواب، هرزنامه
+TAG=after node tests/e2e/home.cjs     # ویترین: جای اولین محصول روی گوشی
 node tests/e2e/sync.cjs                # همگام‌سازی دو گوشی با سرور شبیه‌سازی‌شده
 node tests/e2e/site-core.cjs           # سایت: آیفون، اندروید، آیپد، لپ‌تاپ؛ همهٔ صفحه‌ها، فیلتر، گالری، فرم → /tmp/seenzhin-site-shots/
 ```
