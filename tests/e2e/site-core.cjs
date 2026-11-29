@@ -6,7 +6,7 @@ const OUT = process.env.OUT || '/tmp/seenzhin-site-shots/';
 require('fs').mkdirSync(OUT, { recursive: true });
 const BASE = 'http://localhost:8771/site/';
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
-const SITE = { instagram: 'example_brand', whatsapp: '09120000000', telegram: '', tagline: 'HANDCRAFTED FOR SELF & SPACE' };
+const SITE = { instagram: 'example_brand', whatsapp: '09120000000', telegram: '', tagline: 'HANDCRAFTED FOR SELF & SPACE', requests: { url: 'https://requests.test/rpc', key: 'k' } };
 
 const DEVICES = [
   ['iphone', { ...devices['iPhone 14'] }],
@@ -30,8 +30,11 @@ const sample = async pg => {
     const ctx = await b.newContext({ ...dev, colorScheme: scheme, locale: 'fa-IR', deviceScaleFactor: 1 });
     const pg = await ctx.newPage();
     await pg.route('**/site/data/site.json', r => r.fulfill({ json: SITE }));
+    // Fake server for requests (contract §2): records what arrives; the iPhone run sees the server fail once.
+    const got = [];
+    await pg.route('https://requests.test/rpc', r => { got.push(JSON.parse(r.request().postData())); return r.fulfill(name === 'iphone-se' ? { status: 503, body: 'down' } : { json: { ok: true, id: 'rtest' } }); });
     await sample(pg);
-    pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => m.type() === 'error' && errors.push(m.text()));
+    pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => m.type() === 'error' && !(name === 'iphone-se' && /status of 503/.test(m.text())) && errors.push(m.text())); // the 503 is the test's own fake outage
     // Phones zoom a too-wide page out instead of scrolling, so compare with the device's real width, not innerWidth.
     const W = (dev.viewport || {}).width;
     const noOverflow = async page => { const [sw, iw] = await pg.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
@@ -100,6 +103,14 @@ const sample = async pg => {
     await pg.fill('input[name=name]', 'آزمایش'); await pg.fill('input[name=phone]', '۰۹۱۲۰۰۰۰۰۰۰');
     await pg.click('[data-custom] button[type=submit]'); await pg.waitForSelector('.done');
     ok((await pg.locator('.msg').innerText()).includes('تماس: 09120000000'), `${tag} custom: message ready with digits normalised`);
+    await pg.waitForTimeout(300);
+    const r0 = got[0] && got[0].p_req;
+    ok(got.length === 1 && r0.type === 'custom' && r0.name === 'آزمایش' && r0.phone === '09120000000' && /طرح: گوشوارهٔ نقره/.test(r0.message), `${tag} custom: one request sent to the app`);
+    const h2 = await pg.locator('.done h2').innerText();
+    ok(name === 'iphone-se' ? h2 === 'پیام آماده است' : h2 === 'درخواست به سین\u00a0ژین رسید', `${tag} custom: says whether it reached the app («${h2}»)`);
+    ok(await pg.locator('.done .btn').count() >= 2, `${tag} custom: message buttons still offered`);
+    await pg.click('[data-newcustom]'); await pg.click('[data-custom] button[type=submit]'); await pg.waitForSelector('.done'); await pg.waitForTimeout(300);
+    ok(got.length === 1, `${tag} custom: unchanged request is not sent twice`);
     await noOverflow('custom-done'); await shot('custom-done');
 
     for (const p of ['about', 'care', 'contact', 'p/nope', 'nope']) { await pg.goto(BASE + '#/' + p); await pg.waitForTimeout(150); await noOverflow(p); }

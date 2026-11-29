@@ -1,4 +1,5 @@
 // Seenzhin website: router, pages and events. Rules live in catalog.js (tested in Node).
+import { sendRequest } from './send.js';
 import {
   normalize, catalogOk, filterItems, categoriesOf, related, specs, orderMessage, customRequest, waLink, igLink, tgLink,
   parseRoute, shopHash, shortPrice, toman, esc, faDigits, fmt, fmtDec, iso, AVAIL, catName,
@@ -87,7 +88,7 @@ function home() {
   return `<section class="hero">
       <div class="hero-text">
         <h1>هر قطعه،<br>یک‌بار ساخته می‌شود.</h1>
-        <p class="lead">جواهر، تابلو و تندیس نقره؛ دست‌ساز در کارگاه سینژین.</p>
+        <p class="lead">جواهر، تابلو و تندیس نقره؛ دست‌ساز در کارگاه سین ژین.</p>
         <div class="actions"><a class="btn primary" href="#/shop">دیدن آثار</a><a class="link" href="#/custom">سفارش اختصاصی</a></div>
       </div>
       <div class="hero-art" aria-hidden="true">${LOGO}</div>
@@ -100,7 +101,7 @@ function home() {
     </section>
     <section class="section closing">
       <h2>طرحی در ذهن دارید؟</h2>
-      <p>سینژین آن را با نقره، طلا یا برنز برایتان می‌سازد.</p>
+      <p>سین ژین آن را با نقره، طلا یا برنز برایتان می‌سازد.</p>
       <a class="btn" href="#/custom">سفارش اختصاصی</a>
     </section>`;
 }
@@ -168,6 +169,12 @@ function product(id) {
     ${rel.length ? `<section class="section"><h2 class="section-title">آثار دیگر</h2>${grid(rel)}</section>` : ''}`;
 }
 
+// What happened to the request: reached the app, still sending, or message only (always offered as well).
+function sentNote(st) {
+  if (st === 'ok') return '<h2>درخواست به سین ژین رسید</h2><p>به‌زودی با شما تماس می‌گیریم. اگر عکس نمونه دارید، با یکی از راه‌های زیر بفرستید.</p>';
+  if (st === 'sending') return '<h2>در حال فرستادن…</h2><p>هم‌زمان می‌توانید با یکی از راه‌های زیر پیام بدهید.</p>';
+  return '<h2>پیام آماده است</h2><p>با یکی از راه‌های زیر بفرستید.</p>';
+}
 function custom() {
   const f = S.form, e = S.form._errors || {};
   const radios = (name, list) => `<div class="radios" role="radiogroup">${list.map(v => `<label class="radio"><input type="radio" name="${name}" value="${esc(v)}" ${f[name] === v ? 'checked' : ''}><span>${esc(v)}</span></label>`).join('')}</div>`;
@@ -175,14 +182,14 @@ function custom() {
   const result = S.form._message;
   return `${crumbs([['خانه', '#/'], ['سفارش اختصاصی']])}
     <h1>سفارش اختصاصی</h1>
-    <p class="lead">طرح را بگویید؛ سینژین قیمت برآوردی و زمان ساخت را اعلام می‌کند.</p>
+    <p class="lead">طرح را بگویید؛ سین ژین قیمت برآوردی و زمان ساخت را اعلام می‌کند.</p>
     <ol class="steps">
       <li><b>طرح و برآورد</b><span>دربارهٔ طرح، فلز و اندازه گفتگو می‌کنیم و قیمت برآوردی را می‌گوییم.</span></li>
       <li><b>بیعانه</b><span>با پرداخت بیعانه، قیمت فلز همان روز ثابت می‌شود.</span></li>
       <li><b>ساخت</b><span>بیعانه فقط پیش از شروع ساخت برمی‌گردد.</span></li>
       <li><b>تحویل و تسویه</b><span>قیمت نهایی با وزن واقعی قطعه.</span></li>
     </ol>
-    ${result ? `<div class="done" role="status"><div class="burst" aria-hidden="true">${mark()}</div><h2>پیام آماده است</h2><p>با یکی از راه‌های زیر بفرستید.</p><pre class="msg">${esc(result)}</pre>${contactButtons(result)}<button class="btn ghost" data-newcustom>ویرایش درخواست</button></div>` : `
+    ${result ? `<div class="done" role="status"><div class="burst" aria-hidden="true">${mark()}</div>${sentNote(S.form._sent)}<pre class="msg">${esc(result)}</pre>${contactButtons(result)}<button class="btn ghost" data-newcustom>ویرایش درخواست</button></div>` : `
     <form class="form" data-custom novalidate>
       <fieldset><legend>چه چیزی بسازیم؟</legend>${radios('kind', CUSTOM_KINDS)}${err('kind')}</fieldset>
       <fieldset><legend>فلز</legend>${radios('metal', CUSTOM_METALS)}</fieldset>
@@ -213,8 +220,8 @@ function saved() {
 }
 
 function textPage(title, body) { return `${crumbs([['خانه', '#/'], [title]])}<article class="prose"><h1>${title}</h1>${body}</article>`; }
-const about = () => textPage('دربارهٔ سینژین', `<p class="lead">${esc(S.site.motto || 'seen for vision, zhin for life')}</p>
-  <p>سینژین برندی دست‌ساز است: جواهر نقره، تابلوی نقره، تندیس و اشیای دست‌ساز. هر قطعه در سینژین طراحی می‌شود و پرداخت، لحیم و مونتاژ آن با دست انجام می‌شود.</p>
+const about = () => textPage('دربارهٔ سین ژین', `<p class="lead">${esc(S.site.motto || 'seen for vision, zhin for life')}</p>
+  <p>سین ژین برندی دست‌ساز است: جواهر نقره، تابلوی نقره، تندیس و اشیای دست‌ساز. هر قطعه در سین ژین طراحی می‌شود و پرداخت، لحیم و مونتاژ آن با دست انجام می‌شود.</p>
   <p>بیشتر کارها تک‌نسخه‌اند. اگر قطعه‌ای فروخته شود، می‌توان نمونه‌ای مشابه سفارش داد؛ اما هیچ دو قطعه‌ای کاملاً یکی نیستند.</p>
   <p><a class="btn" href="#/custom">سفارش اختصاصی</a></p>`);
 const care = () => textPage('راهنمای نگهداری', `<ul class="list">
@@ -230,7 +237,7 @@ const contact = () => textPage('تماس', `<p>برای سفارش، پرسش د
 // Preview with a real catalog exported from the app (Settings → «خروجی کاتالوگ سایت»).
 // The file stays in this tab's memory only: nothing is uploaded or saved, a reload returns to the sample.
 function preview() {
-  return textPage('پیش‌نمایش با کاتالوگ اپ', `<p>فایل «خروجی کاتالوگ سایت» را از اپ سینژین انتخاب کنید تا سایت با محصولات واقعی دیده شود.</p>
+  return textPage('پیش‌نمایش با کاتالوگ اپ', `<p>فایل «خروجی کاتالوگ سایت» را از اپ سین ژین انتخاب کنید تا سایت با محصولات واقعی دیده شود.</p>
     <p class="muted">فایل فقط در همین صفحه خوانده می‌شود؛ جایی فرستاده یا ذخیره نمی‌شود و با بارگذاری دوباره، سایت به دادهٔ نمونه برمی‌گردد.</p>
     <label class="btn primary file">انتخاب فایل کاتالوگ<input type="file" accept="application/json,.json" data-previewfile hidden></label>
     ${S.preview ? `<p class="ok-note" role="status">${esc(S.preview)}</p><p><a class="btn" href="#/shop">دیدن آثار</a></p>` : ''}`);
@@ -260,7 +267,7 @@ function render() {
   else html = notfound();
   if (r.page !== 'product') setProductMeta(null);
   app.innerHTML = (S.preview && r.page !== 'preview' ? `<p class="preview-bar" role="status">پیش‌نمایش با کاتالوگ اپ؛ فقط روی همین صفحه</p>` : '') + html;
-  document.title = title ? `${title} | سینژین` : 'سینژین | جواهر و آثار دست‌ساز نقره';
+  document.title = title ? `${title} | سین ژین` : 'سین ژین | جواهر و آثار دست‌ساز نقره';
   document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', a.dataset.nav === r.page || (a.dataset.nav === 'shop' && r.page === 'product')));
   const nSaved = S.items.filter(p => S.saved.has(p.id)).length;
   $('#savedCount').textContent = nSaved ? faDigits(nSaved) : '';
@@ -365,8 +372,16 @@ document.addEventListener('submit', e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f));
     const res = customRequest(data);
-    S.form = { ...data }; store.set('custom', data);
-    if (res.ok) { S.form._message = res.message; signal('custom', data.kind); }
+    S.form = { ...data, _sig: S.form._sig, _sent: S.form._sent }; store.set('custom', data);
+    if (res.ok) {
+      S.form._message = res.message; signal('custom', data.kind);
+      // Send once per content (an edit that changes nothing is not sent twice); the message buttons stay either way.
+      const sig = JSON.stringify({ ...res.request, id: '', createdAt: '' });
+      if (S.form._sig !== sig) {
+        S.form._sig = sig; S.form._sent = 'sending';
+        sendRequest(S.site.requests, res.request).then(ok => { if (S.form._sig === sig) { S.form._sent = ok ? 'ok' : 'fail'; if (S.form._message) render(); } });
+      }
+    }
     else S.form._errors = res.errors;
     render();
     const first = $('.err') ? $('[aria-invalid="true"], .err') : $('.done');
@@ -382,7 +397,7 @@ document.addEventListener('change', async e => {
       if (!catalogOk(raw)) throw new Error('version');
       const list = normalize(raw);
       S.items = list; S.preview = `${faDigits(list.length)} محصول از فایل ${file.name} نشان داده می‌شود.`;
-    } catch { S.preview = ''; toast('این فایل کاتالوگ سینژین نیست یا نسخه‌اش جدیدتر از سایت است.'); }
+    } catch { S.preview = ''; toast('این فایل کاتالوگ سین ژین نیست یا نسخه‌اش جدیدتر از سایت است.'); }
     render(); return;
   } const f = e.target.closest('[data-shopform]'); if (f && e.target.name === 'sort') applyShopForm(f); });
 let qT;
