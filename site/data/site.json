@@ -23,5 +23,10 @@
   "_note": "Customer accounts and orders (decision 32): base address of the server functions.",
   "url": "https://kqldulgljqrpwrndiwgc.supabase.co/rest/v1/rpc/",
   "key": "sb_publishable_YUtQ3YUZGyegh5zqAbgrtQ_UNvEeqfa"
+ },
+ "live": {
+  "_note": "Live prices, availability and options on every visit (decision 36); the saved catalog stays the fallback. Empty url = off.",
+  "url": "https://kqldulgljqrpwrndiwgc.supabase.co/rest/v1/rpc/seenzhin_site_catalog",
+  "key": "sb_publishable_YUtQ3YUZGyegh5zqAbgrtQ_UNvEeqfa"
  }
 }

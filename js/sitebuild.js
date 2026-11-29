@@ -1,0 +1,18 @@
+// The site's catalog from the server's public source (seenzhin_site_catalog): the app's own rules, so the site shows
+// exactly what the app would export. Used by the scheduled sync (site/tools/sync-catalog.mjs, with photos) and by the
+// site itself on every visit (site/js/live.js, without photos) so prices and availability are live (decision 36).
+import { defaultSettings, unitsOf } from './model.js';
+import { siteCatalog, catalogFile } from './site.js';
+
+export function buildCatalog(src, now = new Date()) {
+  if (!src || src.app !== 'seenzhin' || src.kind !== 'site-source' || !Array.isArray(src.products)) throw new Error('unexpected source');
+  const st = defaultSettings();
+  if (src.suppliers) st.suppliers = { ...st.suppliers, ...src.suppliers };
+  st.collections = src.collections || []; if (src.prep) st.prep = src.prep;   // decision 33
+  const invoices = (src.sales || []).map(s => ({ items: [{ productId: s.productId, qty: s.qty }], paid: !!s.paid, paidAt: s.at }));
+  const units = p => unitsOf(p, invoices, inv => inv.paid);
+  // Only an approved price reaches the site (decision 21: the site price changes only after Servin approves).
+  const products = src.products.map(p => ({ ...p, approved: p.approved && Number(p.approved.price) > 0 ? p.approved : undefined }));
+  const items = siteCatalog(products, st, units).map((it, i) => ({ ...it, price: products[i].approved ? products[i].approved.price : null }));
+  return catalogFile(items, src.photos || {}, now, st);
+}

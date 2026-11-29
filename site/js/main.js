@@ -1,5 +1,6 @@
 // Seenzhin website: router, pages and events. Rules live in catalog.js (tested in Node).
 import { sendRequest, sendSignal, callShop } from './send.js';
+import { fetchLive, mergeLive } from './live.js';
 import { cartAdd, cartSet, cartRemove, cartCount, cartLines, cartTotals, suggestion, checkAddress, orderPayload, checkReceipt, REGIONS, STATUS, stepsOf, cardGroups, orderError } from './cart.js';
 import { MONTHS, accountError, checkAccount, cleanPhone, birthOf, birthParts, forgotMessage } from './account.js';
 import {
@@ -55,11 +56,22 @@ async function load() {
     S.site = site || {};
     loadAccount();
     loadTerms();
+    loadLive();
   } catch (e) {
     S.failed = true;
   }
   S.loaded = true;
   render();
+}
+
+// Live prices, availability and options from the server, over the saved catalog (decision 36).
+async function loadLive() {
+  const l = await fetchLive(S.site.live);
+  if (!l || S.preview) return;
+  const m = mergeLive(S.items, l.items);
+  const ex = JSON.stringify([S.collections, S.prep]) !== JSON.stringify([l.collections, l.prep]);
+  if (m.items.length || !S.items.length) { S.items = m.items; S.collections = l.collections; S.prep = l.prep; }
+  if (m.changed || ex) { const y = scrollY; render(); scrollTo(0, y); }
 }
 
 // ---------- pieces ----------

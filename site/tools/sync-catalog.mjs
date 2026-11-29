@@ -7,22 +7,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SUPABASE_URL, SUPABASE_KEY } from '../../js/config.js';
-import { defaultSettings, unitsOf } from '../../js/model.js';
-import { siteCatalog, catalogFile } from '../../js/site.js';
+import { buildCatalog } from '../../js/sitebuild.js';
 import { writeSiteCatalog } from './import-catalog.mjs';
-
-export function buildCatalog(src, now = new Date()) {
-  if (!src || src.app !== 'seenzhin' || src.kind !== 'site-source' || !Array.isArray(src.products)) throw new Error('unexpected source');
-  const st = defaultSettings();
-  if (src.suppliers) st.suppliers = { ...st.suppliers, ...src.suppliers };
-  st.collections = src.collections || []; if (src.prep) st.prep = src.prep;   // decision 33
-  const invoices = (src.sales || []).map(s => ({ items: [{ productId: s.productId, qty: s.qty }], paid: !!s.paid, paidAt: s.at }));
-  const units = p => unitsOf(p, invoices, inv => inv.paid);
-  // Only an approved price reaches the site (decision 21: the site price changes only after Servin approves).
-  const products = src.products.map(p => ({ ...p, approved: p.approved && Number(p.approved.price) > 0 ? p.approved : undefined }));
-  const items = siteCatalog(products, st, units).map((it, i) => ({ ...it, price: products[i].approved ? products[i].approved.price : null }));
-  return catalogFile(items, src.photos || {}, now, st);
-}
+export { buildCatalog };
 
 async function fetchSource() {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/seenzhin_site_catalog`, {
