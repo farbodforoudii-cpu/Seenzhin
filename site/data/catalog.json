@@ -2,8 +2,13 @@
  "app": "seenzhin",
  "kind": "catalog",
  "v": 1,
- "at": "2026-11-28T13:27:48.869Z",
+ "at": "2026-11-29T17:54:58.301Z",
  "currency": "IRT",
+ "collections": [],
+ "prep": {
+  "min": 10,
+  "max": 14
+ },
  "items": [
   {
    "id": "mwz7b9jke9kkd8",
