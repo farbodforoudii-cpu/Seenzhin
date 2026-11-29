@@ -420,3 +420,13 @@ a.chip { text-decoration: none; color: inherit; }
 .job b + .job-why { margin-top: -2px; }
 .job-a .btn.small { padding-block: 9px; }
 .group.today { margin-top: 12px; }
+
+/* Photo order and buying options on the site (decision 33) */
+.ph .mk { position: absolute; inset-inline: 5px; bottom: 5px; padding: 3px 0; border-radius: 8px; background: rgba(0,0,0,.55); color: #fff; font-size: 11px; text-align: center; }
+.ph .mk.on { background: var(--g, #3c6e57); }
+.cell.coll { gap: 8px; align-items: stretch; }
+.cell.coll .b { font-weight: 600; font-size: 16px; }
+.cell.coll textarea { width: 100%; resize: vertical; font: inherit; color: inherit; }
+.cell.coll .seg { margin: 0; align-self: flex-start; }
+.seg button.danger { color: var(--r); }
+select.bare { border: 0; background: none; font: inherit; color: var(--ink); text-align: end; max-width: 55%; }

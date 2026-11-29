@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { catalogOk, normalize, productPage, pageFile, sitemap } from '../js/catalog.js';
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
-const ALLOWED = ['id', 'title', 'desc', 'category', 'type', 'material', 'weight', 'price', 'availability', 'photos'];
+const ALLOWED = ['id', 'title', 'desc', 'category', 'type', 'material', 'weight', 'price', 'availability', 'photos', 'collection', 'single', 'sizes'];
 const safe = s => String(s).replace(/[^\w-]/g, '');
 
 // Small copies are made with sharp when it is installed (the GitHub job installs it); without it the site simply
@@ -48,11 +48,14 @@ export async function writeSiteCatalog(raw, shrink) {
     out.photos = photos;
     items.push(out);
   }
-  const cat = { app: 'seenzhin', kind: 'catalog', v: 1, at: raw.at, currency: 'IRT', items };
+  // Site-wide extras (decision 33): only these fields of each collection, and the preparation range.
+  const collections = (raw.collections || []).map(c => ({ id: String(c.id), name: String(c.name || ''), desc: String(c.desc || ''), status: c.status === 'soon' ? 'soon' : 'live' }));
+  const prep = raw.prep && raw.prep.min > 0 ? { min: +raw.prep.min, max: +raw.prep.max } : { min: 10, max: 14 };
+  const cat = { app: 'seenzhin', kind: 'catalog', v: 1, at: raw.at, currency: 'IRT', collections, prep, items };
   if (normalize(cat).length !== items.length) throw new Error('some items are incomplete (title or id missing)');
   const file = join(SITE, 'data', 'catalog.json');
   let old = null; try { old = JSON.parse(readFileSync(file, 'utf8')); } catch { /* first run */ }
-  const changed = !old || JSON.stringify(old.items) !== JSON.stringify(items);
+  const changed = !old || JSON.stringify([old.items, old.collections, old.prep]) !== JSON.stringify([items, collections, prep]);
   if (changed) writeFileSync(file, JSON.stringify(cat, null, 1) + '\n');
   const pages = writePages(changed ? cat : old);
   return { items: items.length, photos: n, changed, pages };

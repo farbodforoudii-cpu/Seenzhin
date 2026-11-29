@@ -115,7 +115,7 @@ const liveUrl = new URL('../site/data/catalog.json', import.meta.url);
 const live = JSON.parse(readFileSync(existsSync(liveUrl) ? liveUrl : new URL('./fixtures/site-sample-catalog.json', import.meta.url)));
 assert.ok(catalogOk(live) && live.app === 'seenzhin' && live.v === 1);
 assert.equal(normalize(live).length, live.items.length);
-const PUBLIC = ['id', 'title', 'desc', 'category', 'type', 'material', 'weight', 'price', 'availability', 'photos'];
+const PUBLIC = ['id', 'title', 'desc', 'category', 'type', 'material', 'weight', 'price', 'availability', 'photos', 'collection', 'single', 'sizes'];
 for (const it of live.items) for (const k of Object.keys(it)) assert.ok(PUBLIC.includes(k), `catalog field «${k}» is not public`);
 console.log('site core ok');
 {

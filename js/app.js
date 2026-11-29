@@ -8,6 +8,7 @@ import { insights, suggestInvoice, marketGap, shownPrice, jobsFor } from './anal
 import { totals, nextNumber, noFa, STATUS_NAME, renderInvoice } from './invoice.js';
 import { sync } from './sync.js';
 import { siteMissing, siteCatalog, catalogFile, siteDemand } from './site.js';
+import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, DEFAULT_PREP } from './shopopts.js';
 import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct } from './requests.js';
 import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, metalBought, recurringDue } from './money.js';
 import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts } from './orders.js';
@@ -977,6 +978,7 @@ function viewSettings() {
       <p class="foot">هر تغییر چند ثانیه بعد روی گوشی دیگر هم می‌آید. شناسهٔ حساب روی هر دو گوشی باید یکی باشد؛ اگر فرق دارد، نام یا رمز یکی نیست.</p>`;
     h += shopAccountsBox();
   }
+  h += collectionsBox();
   h += `<div class="stitle">این گوشی مال کیست؟</div><div class="group enter"><div class="cell"><div class="seg wide">${Object.entries(WHO).map(([k, n]) => `<button class="${S.who === k ? 'on' : ''}" data-who="${k}">${n}</button>`).join('')}</div></div></div>
     <p class="foot">در تاریخچه کنار هر کار نوشته می‌شود چه کسی آن را انجام داده.</p>`;
   const L = (S.log || []).slice(0, S.logAll ? 300 : 12);
@@ -1129,8 +1131,9 @@ function drawEditor() {
     h += field('stone', 'سنگ و قطعه‌ها', 'تومان', d.stone, 'سنگ، قلاب، الاستیک، زنجیر…؛ اگر ندارد خالی بگذارید.');
     if (formulaOf(d) === 'panel') h += `<div class="two">${field('w', 'عرض', 'سانتی‌متر', d.w, '', true)}${field('h', 'ارتفاع', 'سانتی‌متر', d.h, '', true)}</div>`;
   } else if (step === 3) {
-    h += `<div class="photos">${d.photos.map(id => `<div class="ph"><img src="${urls.get(id) || ''}" alt=""><button class="rm" data-rmphoto="${id}" aria-label="حذف عکس">×</button></div>`).join('')}
+    h += `<div class="photos">${d.photos.map((id, i) => `<div class="ph"><img src="${urls.get(id) || ''}" alt=""><button class="rm" data-rmphoto="${id}" aria-label="حذف عکس">×</button>${i ? `<button class="mk" data-mainphoto="${id}">اصلی کن</button>` : '<span class="mk on">اصلی</span>'}</div>`).join('')}
       <label class="addph"><input type="file" accept="image/*" multiple data-photo hidden>${svg('plus')}<small>عکس</small></label></div>
+      <p class="help">${d.photos.length < 4 ? say(`${d.photos.length ? `${d.photos.length} عکس؛ ` : ''}برای سایت ۴ تا ۵ عکس بهتر است: نزدیک، روی بدن یا دیوار، کنار یک شیء برای حس اندازه، کارگاه. چند عکس را با هم انتخاب کنید.`) : 'عکس «اصلی» اول در سایت و ویترین دیده می‌شود.'}</p>
       <label class="field"><span class="lab">نام محصول</span><span class="inp"><input data-text="title" placeholder="مثلاً انگشتر موج" value="${esc(d.title)}"></span></label>
       <label class="field"><span class="lab">توضیح کوتاه برای فروش (اختیاری)</span><span class="inp"><textarea data-text="desc" rows="3" placeholder="دو خط برای اینستاگرام و سایت">${esc(d.desc || '')}</textarea></span></label>`;
   } else {
@@ -1188,6 +1191,37 @@ function priceStory(d, r) {
 
 // The product page: what it is and what it sells for first, one main action, everything else one tap away.
 const edSnap = d => JSON.stringify({ ...d, _added: undefined });
+// Buying options on the site (decision 33): collection, single earring, sizes. Only what Servin sets is shown there.
+function optionsBox(d, r) {
+  const cols = S.settings.collections || [];
+  const pair = d.finalPrice || (r.complete ? r.final : null), sug = singleSuggest(pair);
+  let h = `<div class="stitle">گزینه‌های خرید در سایت</div><div class="group">
+    <label class="cell"><span class="c-main"><b>مجموعه</b><small>${cols.length ? 'صفحهٔ مجموعه‌ها در سایت' : 'مجموعه‌ها را در تنظیمات بسازید'}</small></span>
+      <select class="bare" data-pcoll><option value="">بدون مجموعه</option>${cols.map(c => `<option value="${esc(c.id)}" ${d.collection === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>`;
+  if (isEarring(d)) h += `<label class="cell"><span class="c-main"><b>قیمت لنگهٔ تک</b><small>${sug ? say(`پیشنهاد: ${plain(sug)} تومان (نصف جفت + ۱۰٪ برای کار جدا)`) : 'خالی = فقط جفت فروخته می‌شود'}</small></span>
+      <input class="bare" data-num="single" inputmode="numeric" placeholder="—" value="${d.single ? fmt(d.single) : ''}"><em class="u">تومان</em></label>
+    ${sug && d.single !== sug ? `<button class="cell sub" data-usesingle="${sug}"><span class="sec">${say(`همان پیشنهاد: ${plain(sug)} تومان`)}</span></button>` : ''}`;
+  const sz = d.sizes || [];
+  h += `<label class="cell col"><span class="c-main"><b>سایزها</b><small>با «،» جدا کنید؛ خالی = بدون انتخاب سایز</small></span>
+      <input class="bare txt" data-sizes placeholder="مثلاً ۵۲، ۵۴، ۵۶" value="${esc(faDigits(sizesText(sz)))}"></label>
+    ${sz.length ? `<div class="cell col"><span class="sec">آماده کدام است؟ بقیه «ساخته می‌شود» و زمان آماده‌سازی می‌گیرند.</span>
+      <div class="chips wrap">${sz.map(s => `<button class="chip ${s.ready ? 'on' : ''}" data-sizeready="${esc(s.v)}" aria-pressed="${s.ready}"><span>${esc(faDigits(s.v))}، ${s.ready ? 'آماده' : 'ساخته می‌شود'}</span></button>`).join('')}</div></div>` : ''}
+  </div>`;
+  return h;
+}
+// Settings: collections (name, short text, live or «به‌زودی») and the preparation time shown before payment.
+function collectionsBox() {
+  const cols = S.settings.collections || [], prep = S.settings.prep || DEFAULT_PREP;
+  const used = id => S.products.filter(p => p.collection === id).length;
+  return `<div class="stitle">مجموعه‌ها و آماده‌سازی (سایت)</div><div class="group enter">
+    ${cols.map(c => `<div class="cell col coll">
+      <span class="c-main"><input class="bare txt b" data-colname="${esc(c.id)}" value="${esc(c.name)}" aria-label="نام مجموعه"><small>${faDigits(used(c.id))} اثر</small></span>
+      <textarea class="bare txt" data-coldesc="${esc(c.id)}" rows="2" placeholder="دو خط معرفی مجموعه">${esc(c.desc || '')}</textarea>
+      <div class="seg"><button class="${c.status !== 'soon' ? 'on' : ''}" data-colstatus="${esc(c.id)}" data-val="live">منتشرشده</button><button class="${c.status === 'soon' ? 'on' : ''}" data-colstatus="${esc(c.id)}" data-val="soon">به‌زودی</button><button class="danger" data-coldel="${esc(c.id)}">حذف</button></div></div>`).join('')}
+    <button class="cell" data-colnew><span>مجموعهٔ تازه</span>${svg('plus')}</button>
+    ${numCell('prep:min', 'آماده‌سازی سفارشی، از', 'روز کاری', prep.min)}${numCell('prep:max', 'تا', 'روز کاری', prep.max)}</div>
+    <p class="foot">برای هر اثر، مجموعه را در صفحهٔ خودش انتخاب کنید. زمان آماده‌سازی پیش از پرداخت برای اثرهای سفارشی و سایزهای آماده‌نشده نشان داده می‌شود.</p>`;
+}
 function summary(d, r) {
   const cat = catOf(d.cat), lv = levelOf(d.level), mt = matOf(d.material);
   const ph = d.photos[0] && urls.get(d.photos[0]);
@@ -1218,6 +1252,7 @@ function summary(d, r) {
         <span class="qty"><button class="pill" data-qty="-1" aria-label="یکی کمتر">−</button><b>${faDigits(d._ready)}</b><button class="pill" data-qty="1" aria-label="یکی بیشتر">+</button></span></div>
       <button class="cell" data-onsite role="switch" aria-checked="${d.onSite ? 'true' : 'false'}"><span class="c-main"><b>روی سایت نشان بده</b>
         <small>${miss.length ? say(`برای سایت کم دارد: ${miss.join('، ')}`) : d.onSite ? 'فقط نام، عکس، توضیح و قیمت؛ هزینه‌ها هرگز' : 'فعلاً فقط داخل اپ'}</small></span><i class="sw ${d.onSite ? 'on' : ''}"></i></button></div>`;
+    h += optionsBox(d, r);
   }
   const formula = r.manualFinal ? r.formulaFinal : r.final;
   h += `<div class="stitle">ویرایش</div><div class="group">${rows.map(([s, k, v]) => `<button class="cell" data-step="${s}"><span>${k}</span><span class="sec val">${say(v)}</span>${svg('chev')}</button>`).join('')}
@@ -1311,7 +1346,7 @@ async function exportCatalog() {
     const ph = await db.getOne('photos', id);
     if (ph && ph.blob) photoData[id] = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(ph.blob); });
   }
-  const file = new File([JSON.stringify(catalogFile(items, photoData))], `seenzhin-catalog-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+  const file = new File([JSON.stringify(catalogFile(items, photoData, new Date(), S.settings))], `seenzhin-catalog-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
   logEvent(`خروجی کاتالوگ سایت گرفت؛ ${items.length} محصول`);
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch { /* cancelled */ } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
@@ -1430,6 +1465,16 @@ function bind() {
     if (ds.who) { S.who = ds.who; await db.set('who', ds.who); render(); return island(`این گوشی: ${WHO[ds.who]}`); }
     if ('logall' in ds) { S.logAll = true; return render(); }
     if ('signout' in ds) { if (confirm('از حساب مشترک روی این گوشی خارج شوید؟ داده‌ها پاک نمی‌شوند.')) { await sync.signOut(); render(); } return; }
+    if ('colnew' in ds) {
+      const name = prompt('نام مجموعه (مثلاً آشنا):'); const c = newCollection(name, S.settings.collections); if (!c) return;
+      (S.settings.collections ||= []).push(c); await saveSettings(); logEvent(`مجموعهٔ «${c.name}» را ساخت`); render(); return island('مجموعه ساخته شد');
+    }
+    if (ds.colstatus) { const c = collectionOf(S.settings, ds.colstatus); if (!c) return; c.status = ds.val; await saveSettings(); render(); return island(ds.val === 'soon' ? 'در سایت «به‌زودی»' : 'در سایت منتشر شد'); }
+    if (ds.coldel) {
+      const c = collectionOf(S.settings, ds.coldel); if (!c) return;
+      if (!confirm(`مجموعهٔ «${c.name}» حذف شود؟ اثرهایش سر جایشان می‌مانند، فقط بدون مجموعه.`)) return;
+      S.settings.collections = S.settings.collections.filter(x => x.id !== c.id); await saveSettings(); logEvent(`مجموعهٔ «${c.name}» را حذف کرد`); render(); return;
+    }
     if ('inew' in ds) return openInvoice(null);
     if (ds.sv) { S.sv = ds.sv; return render(); }
     if (ds.month) { S.month = shiftMonth(S.month || monthKey(Date.now()), Number(ds.month)); return render(); }
@@ -1529,6 +1574,9 @@ function bind() {
     if (ds.usesug) { d.invoice = Number(ds.usesug); return drawEditor(); }
     if ('clearfinal' in ds) { d.finalPrice = null; return drawEditor(); }
     if ('onsite' in ds) { d.onSite = !d.onSite; return drawEditor(); }
+    if (ds.usesingle) { d.single = Number(ds.usesingle); return drawEditor(); }
+    if (ds.sizeready) { d.sizes = (d.sizes || []).map(s => s.v === ds.sizeready ? { ...s, ready: !s.ready } : s); return drawEditor(); }
+    if (ds.mainphoto) { d.photos = [ds.mainphoto, ...d.photos.filter(x => x !== ds.mainphoto)]; return drawEditor(); }
     if ('more' in ds) { S.ed.more = !S.ed.more; drawEditor(); if (S.ed.more) $('#sheet .panel').scrollTop = 1e6; return; }
     if (ds.qty) { d._ready = Math.max(0, d._ready + Number(ds.qty)); return drawEditor(); }
     if (ds.usecalc) { d.invoice = Number(ds.usecalc); return drawEditor(); }
@@ -1557,6 +1605,12 @@ function bind() {
 
   document.addEventListener('input', e => {
     const el = e.target;
+    if ('sizes' in el.dataset && S.ed) { S.ed.d.sizes = parseSizes(el.value, S.ed.d.sizes); refreshFoot(); clearTimeout(S.sizesT); S.sizesT = setTimeout(() => { const pos = el.selectionStart; drawEditor(); const n = $('[data-sizes]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 900); return; }
+    if (el.dataset.colname || el.dataset.coldesc) {
+      const c = collectionOf(S.settings, el.dataset.colname || el.dataset.coldesc); if (!c) return;
+      if (el.dataset.colname) c.name = el.value.slice(0, 40); else c.desc = el.value.slice(0, 300);
+      clearTimeout(pendingSetting.c); pendingSetting.c = setTimeout(saveSettings, 700); return;
+    }
     if (el.dataset.brand) { (S.settings.brand ||= {})[el.dataset.brand] = el.value; clearTimeout(pendingSetting.b); pendingSetting.b = setTimeout(saveSettings, 600); return; }
     if (S.cust && el.dataset.ctext) { S.cust.d[el.dataset.ctext] = el.value; return; }
     if (S.exp && (el.dataset.xnum || el.dataset.xtext)) {
@@ -1594,7 +1648,7 @@ function bind() {
     const key = el.dataset.num, v = parseNum(el.value);
     if (!el.dataset.dec && v != null) el.value = fmt(v);
     else if (el.dataset.dec) el.value = faDigits(el.value).replace('.', '٫');
-    if (key.startsWith('price:') || key.startsWith('factor:') || key.startsWith('hlevel:') || ['markup', 'cast', 'hourly'].includes(key)) return pendingSetting(key, v);
+    if (key.startsWith('price:') || key.startsWith('factor:') || key.startsWith('hlevel:') || key.startsWith('prep:') || ['markup', 'cast', 'hourly'].includes(key)) return pendingSetting(key, v);
     if (!S.ed) return;
     S.ed.d[key] = v;
     const r = price(S.ed.d, ES()), box = $('.ed-price');
@@ -1605,6 +1659,7 @@ function bind() {
 
   document.addEventListener('change', async e => {
     const el = e.target;
+    if ('pcoll' in el.dataset && S.ed) { S.ed.d.collection = el.value || null; return refreshFoot(); }
     if ('photo' in el.dataset && el.files.length && S.ed) {
       for (const f of el.files) {
         try { const blob = await compress(f), id = uid(); await db.put('photos', { id, blob }); urls.set(id, URL.createObjectURL(blob)); S.ed.d.photos.push(id); S.ed.d._added.push(id); }
@@ -1644,6 +1699,7 @@ function pendingSetting(key, v) {
   else if (kind === 'cast') S.settings.castPerGram = v;
   else if (kind === 'hourly') S.settings.teamHourly = v;
   else if (kind === 'hlevel') (S.settings.hoursByLevel ||= {})[a] = v;
+  else if (kind === 'prep') (S.settings.prep ||= { ...DEFAULT_PREP })[a] = v;
   else if (kind === 'price') { S.settings.prices[a] = v; S.settings.pricesAt[a] = v == null ? null : Date.now(); }
   else S.settings.factors[a][b] = v;
   if (S.ed) { const r = price(S.ed.d, S.settings), box = $('.ed-price'); if (box) { box.classList.toggle('ok', r.complete); box.querySelector('b').innerHTML = priceTag(r); } }
