@@ -1,12 +1,13 @@
 // Seenzhin website: router, pages and events. Rules live in catalog.js (tested in Node).
-import { sendRequest, sendSignal } from './send.js';
+import { sendRequest, sendSignal, callShop } from './send.js';
+import { MONTHS, accountError, checkAccount, cleanPhone, birthOf, birthParts, forgotMessage } from './account.js';
 import {
   normalize, catalogOk, pageFile, filterItems, categoriesOf, related, specs, orderMessage, customRequest, productRequest, ASK_TYPES, waLink, igLink, tgLink,
   parseRoute, shopHash, shortPrice, toman, esc, faDigits, fmt, fmtDec, iso, AVAIL, catName,
   CUSTOM_KINDS, CUSTOM_METALS, CUSTOM_BUDGETS,
 } from './catalog.js';
 
-const S = { items: [], site: {}, loaded: false, failed: false, saved: new Set(), form: {}, preview: '', ask: {} };
+const S = { items: [], site: {}, loaded: false, failed: false, saved: new Set(), form: {}, preview: '', ask: {}, acct: { tab: 'login', f: {}, errors: {} } };
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $('#app');
 
@@ -49,6 +50,7 @@ async function load() {
     if (!catalogOk(cat)) throw new Error('version');
     if (!S.preview) S.items = normalize(cat);
     S.site = site || {};
+    loadAccount();
   } catch (e) {
     S.failed = true;
   }
@@ -255,6 +257,99 @@ function saved() {
     ${list.length ? grid(list) : empty('هنوز اثری ذخیره نکرده‌اید. با قلب روی هر اثر، آن را اینجا نگه دارید.', `<a class="btn" href="#/shop">دیدن آثار</a>`)}`;
 }
 
+// ---------- customer account (decision 32) ----------
+// Signed out: «ورود» or «ثبت‌نام». Signed in: details, edit, password, sign out; orders come with the shop (stage 4).
+function account() {
+  const a = S.acct, e = a.errors || {}, f = a.f || {};
+  const err = k => e[k] ? `<p class="err" id="ae-${k}">${esc(e[k])}</p>` : '';
+  const inv = k => e[k] ? `aria-invalid="true" aria-describedby="ae-${k}"` : '';
+  const general = e._ ? `<p class="err" role="alert">${esc(e._)}</p>` : '';
+  const busy = a.busy ? 'disabled aria-busy="true"' : '';
+  const field = (name, label, attrs = '', hint = '') => `<label class="field"><span>${label}</span><input name="${name}" value="${esc(f[name] || '')}" ${attrs} ${inv(name)}>${hint ? `<small class="muted">${hint}</small>` : ''}${err(name)}</label>`;
+  const phoneF = field('phone', 'شمارهٔ موبایل', 'type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="0912…"');
+  const pass = (name, label, auto) => `<label class="field"><span>${label}</span><input name="${name}" type="password" autocomplete="${auto}" dir="ltr" ${inv(name)}>${err(name)}</label>`;
+  const birth = b => { const p = { y: f.by || b.y, m: f.bm || b.m, d: f.bd || b.d }, sel = (n, ph, opts) => `<select name="${n}" aria-label="${ph}" ${inv('birth')}><option value="">${ph}</option>${opts.map(([v, t]) => `<option value="${v}" ${String(p[n.slice(1)]) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    const years = []; for (let y = 1405; y >= 1300; y--) years.push([y, faDigits(y)]);
+    return `<fieldset class="field"><legend>تاریخ تولد <span class="muted">(اختیاری)</span></legend><div class="birth">
+      ${sel('bd', 'روز', Array.from({ length: 31 }, (_, i) => [i + 1, faDigits(i + 1)]))}${sel('bm', 'ماه', MONTHS.map((m, i) => [i + 1, m]))}${sel('by', 'سال', years)}</div>${err('birth')}</fieldset>`; };
+  const head = `${crumbs([['خانه', '#/'], ['حساب کاربری']])}`;
+  if (a.token && !a.me) return `${head}<div class="loading" aria-busy="true">${mark()}</div>`;
+  if (!a.me) {
+    const tab = a.tab === 'signup' ? 'signup' : 'login';
+    const forgot = a.forgot ? `<div class="done forgot" role="status"><h2>فراموشی رمز</h2><p>به سین ژین پیام بدهید؛ یک رمز موقت برایتان فرستاده می‌شود و بعد از ورود می‌توانید آن را عوض کنید.</p>${contactButtons(forgotMessage(cleanPhone(f.phone)), { compact: true })}</div>` : '';
+    return `${head}<div class="acct">
+      <h1>${tab === 'signup' ? 'ساخت حساب' : 'ورود به حساب'}</h1>
+      <p class="lead">برای خرید، پیگیری سفارش‌ها و نگه‌داشتن نشانی.</p>
+      <div class="seg" role="tablist" aria-label="ورود یا ثبت‌نام">
+        <a href="#/account" role="tab" data-atab="login" aria-selected="${tab === 'login'}" class="${tab === 'login' ? 'on' : ''}">ورود</a>
+        <a href="#/account" role="tab" data-atab="signup" aria-selected="${tab === 'signup'}" class="${tab === 'signup' ? 'on' : ''}">ثبت‌نام</a>
+      </div>
+      ${tab === 'login' ? `<form class="form acct-form" data-acct="login" novalidate>
+        ${phoneF}${pass('password', 'رمز', 'current-password')}${general}
+        <button class="btn primary wide" type="submit" ${busy}>${a.busy ? 'در حال ورود…' : 'ورود'}</button>
+        <button class="btn ghost" type="button" data-forgot>رمز را فراموش کرده‌ام</button>
+      </form>${forgot}` : `<form class="form acct-form" data-acct="signup" novalidate>
+        ${field('name', 'نام و نام خانوادگی', 'autocomplete="name"')}${phoneF}${birth({ y: '', m: '', d: '' })}
+        ${field('email', 'ایمیل <span class="muted">(اختیاری)</span>', 'type="email" autocomplete="email" dir="ltr" inputmode="email"', 'برای بازیابی رمز در آینده.')}
+        ${pass('password', 'رمز <span class="muted">(دست‌کم ۸ حرف)</span>', 'new-password')}${general}
+        <button class="btn primary wide" type="submit" ${busy}>${a.busy ? 'در حال ساخت حساب…' : 'ساخت حساب'}</button>
+      </form>`}
+    </div>`;
+  }
+  const me = a.me, b = birthParts(me.birth);
+  const birthText = me.birth ? `${faDigits(b.d)} ${MONTHS[b.m - 1]} ${faDigits(b.y)}` : '—';
+  return `${head}<div class="acct">
+    <h1>سلام، ${esc(me.name)}</h1>
+    ${a.edit ? `<form class="form acct-form" data-acct="profile" novalidate>
+        ${field('name', 'نام و نام خانوادگی', 'autocomplete="name"')}${birth(b)}
+        ${field('email', 'ایمیل <span class="muted">(اختیاری)</span>', 'type="email" autocomplete="email" dir="ltr" inputmode="email"')}${general}
+        <div class="actions"><button class="btn primary" type="submit" ${busy}>ذخیره</button><button class="btn ghost" type="button" data-aedit="0">انصراف</button></div>
+      </form>` : `<dl class="specs me">
+        <div><dt>شماره</dt><dd dir="ltr">${esc(me.phone)}</dd></div>
+        <div><dt>تاریخ تولد</dt><dd>${birthText}</dd></div>
+        <div><dt>ایمیل</dt><dd dir="ltr">${esc(me.email || '—')}</dd></div>
+      </dl>
+      <div class="actions small"><button class="btn ghost" data-aedit="1">ویرایش اطلاعات</button><button class="btn ghost" data-apw="${a.pw ? 0 : 1}">تغییر رمز</button></div>`}
+    ${a.pw && !a.edit ? `<form class="form acct-form" data-acct="password" novalidate>
+        ${pass('old', 'رمز فعلی', 'current-password')}${pass('password', 'رمز تازه <span class="muted">(دست‌کم ۸ حرف)</span>', 'new-password')}${general}
+        <button class="btn primary" type="submit" ${busy}>عوض کردن رمز</button></form>` : ''}
+    <section class="section"><h2 class="section-title">سفارش‌های شما</h2>${empty('هنوز سفارشی ثبت نکرده‌اید.', `<a class="btn" href="#/shop">دیدن آثار</a>`)}</section>
+    <button class="btn ghost signout" data-signout>خروج از حساب</button>
+  </div>`;
+}
+
+async function accountSubmit(kind, form) {
+  const a = S.acct, d = Object.fromEntries(new FormData(form));
+  a.f = { ...a.f, ...d, password: '', old: '' };
+  const errors = checkAccount(kind, d);
+  if (Object.keys(errors).length) { a.errors = errors; render(); focusError(); return; }
+  a.errors = {}; a.busy = true; render();
+  const shop = S.site.shop, birth = birthOf(d.by, d.bm, d.bd);
+  const res = kind === 'login' ? await callShop(shop, 'shop_login', { p_phone: cleanPhone(d.phone), p_password: d.password })
+    : kind === 'signup' ? await callShop(shop, 'shop_signup', { p: { name: d.name.trim(), phone: cleanPhone(d.phone), birth, email: (d.email || '').trim(), password: d.password } })
+    : kind === 'profile' ? await callShop(shop, 'shop_update', { p_token: a.token, p: { name: d.name.trim(), birth, email: (d.email || '').trim() } })
+    : await callShop(shop, 'shop_password', { p_token: a.token, p_old: d.old, p_new: d.password });
+  a.busy = false;
+  if (res.error) {
+    if (res.error === 'signed out') signOutHere();
+    const { field, text } = accountError(res.error); a.errors = { [field || '_']: text }; render(); focusError(); return;
+  }
+  if (kind === 'login' || kind === 'signup') { a.token = res.data.token; a.me = res.data.me; store.set('token', a.token); a.f = {}; toast(kind === 'signup' ? 'حساب ساخته شد؛ خوش آمدید' : 'خوش آمدید'); }
+  else if (kind === 'profile') { a.me = res.data; a.edit = false; a.f = {}; toast('اطلاعات ذخیره شد'); }
+  else { a.pw = false; toast('رمز عوض شد'); }
+  render(); window.scrollTo(0, 0);
+}
+function signOutHere() { const a = S.acct; a.token = ''; a.me = null; a.edit = a.pw = false; store.set('token', ''); }
+function focusError() { const el = $('.acct [aria-invalid="true"], .acct .err'); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (el.focus && el.matches('input,select')) el.focus({ preventScroll: true }); } }
+// On load: is the saved session still valid?
+async function loadAccount() {
+  const a = S.acct; a.token = store.get('token', '') || '';
+  if (!a.token) return;
+  const res = await callShop(S.site.shop, 'shop_me', { p_token: a.token });
+  if (res.data) a.me = res.data; else if (res.error === 'signed out') signOutHere(); else a.offline = true;
+  if (route().page === 'account') render();
+}
+
 function textPage(title, body) { return `${crumbs([['خانه', '#/'], [title]])}<article class="prose"><h1>${title}</h1>${body}</article>`; }
 const about = () => textPage('دربارهٔ سین ژین', `<p class="lead">${esc(S.site.motto || 'seen for vision, zhin for life')}</p>
   <p>سین ژین برندی دست‌ساز است: جواهر نقره، تابلوی نقره، تندیس و اشیای دست‌ساز. هر قطعه در سین ژین طراحی می‌شود و پرداخت، لحیم و مونتاژ آن با دست انجام می‌شود.</p>
@@ -283,7 +378,7 @@ function empty(text, extra = '') { return `<div class="empty">${mark()}<p>${text
 function notfound(text = 'این صفحه پیدا نشد.') { return `<div class="empty">${mark()}<h1>پیدا نشد</h1><p>${esc(text)}</p><a class="btn" href="#/shop">دیدن آثار</a></div>`; }
 
 // ---------- render + meta ----------
-const TITLES = { home: '', shop: 'آثار', custom: 'سفارش اختصاصی', saved: 'ذخیره‌ها', about: 'دربارهٔ ما', care: 'راهنمای نگهداری', contact: 'تماس', preview: 'پیش‌نمایش', notfound: 'پیدا نشد' };
+const TITLES = { home: '', shop: 'آثار', custom: 'سفارش اختصاصی', saved: 'ذخیره‌ها', about: 'دربارهٔ ما', care: 'راهنمای نگهداری', contact: 'تماس', preview: 'پیش‌نمایش', notfound: 'پیدا نشد', account: 'حساب کاربری' };
 let lastPage = '';
 function render() {
   const r = route();
@@ -300,6 +395,7 @@ function render() {
   else if (r.page === 'care') html = care();
   else if (r.page === 'contact') html = contact();
   else if (r.page === 'preview') html = preview();
+  else if (r.page === 'account') html = account();
   else html = notfound();
   if (r.page !== 'product') setProductMeta(null);
   app.innerHTML = (S.preview && r.page !== 'preview' ? `<p class="preview-bar" role="status">پیش‌نمایش با کاتالوگ اپ؛ فقط روی همین صفحه</p>` : '') + html;
@@ -375,6 +471,11 @@ function closeMenu() { document.body.classList.remove('menu-open'); $('#menuBtn'
 document.addEventListener('click', async e => {
   const t = e.target.closest('button, a'); if (!t) return;
   if (t.id === 'menuBtn') { const open = !document.body.classList.contains('menu-open'); document.body.classList.toggle('menu-open', open); t.setAttribute('aria-expanded', String(open)); return; }
+  if (t.dataset.atab) { e.preventDefault(); Object.assign(S.acct, { tab: t.dataset.atab, errors: {}, forgot: false }); render(); return; }
+  if ('forgot' in t.dataset) { S.acct.f = { ...S.acct.f, phone: ($('.acct [name="phone"]') || {}).value || '' }; S.acct.forgot = true; render(); $('.forgot').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+  if (t.dataset.aedit) { Object.assign(S.acct, { edit: t.dataset.aedit === '1', pw: false, errors: {}, f: t.dataset.aedit === '1' ? { name: S.acct.me.name, email: S.acct.me.email || '' } : {} }); render(); return; }
+  if (t.dataset.apw) { Object.assign(S.acct, { pw: t.dataset.apw === '1', errors: {} }); render(); return; }
+  if ('signout' in t.dataset) { const tok = S.acct.token; signOutHere(); callShop(S.site.shop, 'shop_logout', { p_token: tok }); toast('از حساب خارج شدید'); render(); return; }
   if (t.dataset.save) {
     e.preventDefault();
     const id = t.dataset.save, on = !S.saved.has(id);
@@ -405,6 +506,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('submit', e => {
   const f = e.target;
   if (f.matches('[data-shopform]')) { e.preventDefault(); applyShopForm(f); return; }
+  if (f.matches('[data-acct]')) { e.preventDefault(); if (!S.acct.busy) accountSubmit(f.dataset.acct, f); return; }
   if (f.matches('[data-ask]')) {
     e.preventDefault();
     const id = f.dataset.ask, p = S.items.find(x => x.id === id); if (!p) return;
@@ -444,6 +546,14 @@ document.addEventListener('submit', e => {
     if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 });
+// Typing in a field that had an error clears that error (the rest stay until the next try).
+document.addEventListener('input', e => {
+  const el = e.target; if (!el.closest || !el.closest('.acct') || el.getAttribute('aria-invalid') !== 'true') return;
+  const key = el.name === 'by' || el.name === 'bm' || el.name === 'bd' ? 'birth' : el.name;
+  if (S.acct.errors) delete S.acct.errors[key];
+  el.closest('.field').querySelectorAll('[aria-invalid="true"]').forEach(x => x.removeAttribute('aria-invalid'));
+  const m = el.closest('.field').querySelector('.err'); if (m) m.remove();
+}, true);
 document.addEventListener('toggle', e => {
   const id = e.target.dataset && e.target.dataset.askbox; if (!id) return;
   const a = S.ask[id] = S.ask[id] || {}; a.open = e.target.open;

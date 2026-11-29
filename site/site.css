@@ -350,3 +350,19 @@ legend { font-weight: 500; margin-bottom: 12px; padding: 0; }
 .ask .ask-form { gap: 18px; padding-top: 6px; }
 .ask .done { padding-top: 6px; }
 .ask .msg { font-size: .9rem; }
+
+/* ---------- customer account (decision 32) ---------- */
+.acct { max-width: 520px; display: grid; gap: 22px; }
+.acct h1 { margin: 0; }
+.acct .lead { margin-top: -10px; }
+.acct .seg { justify-self: start; }
+.acct-form { gap: 20px; }
+.acct-form .btn.ghost { justify-self: start; }
+.birth { display: grid; grid-template-columns: 1fr 1.4fr 1.2fr; gap: 8px; }
+.birth select, .field select { width: 100%; min-height: 50px; padding: 0 12px; font-size: 16px; border-radius: var(--r); border: 1px solid var(--line); background: transparent; color: inherit; }
+.birth select:focus { outline: none; border-color: var(--ink); }
+.field small { font-size: .86rem; }
+.acct .specs.me { margin-top: 0; }
+.acct .section { margin-top: 12px; }
+.acct .signout { justify-self: start; }
+.acct .forgot { padding: 18px 20px; border-radius: var(--r); background: var(--well); }

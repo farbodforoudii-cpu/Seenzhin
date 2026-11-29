@@ -18,5 +18,10 @@
   "_note": "Demand signals (decision 28): one count per visitor, product, kind and day. Empty url = off.",
   "url": "https://kqldulgljqrpwrndiwgc.supabase.co/rest/v1/rpc/seenzhin_site_signal",
   "key": "sb_publishable_YUtQ3YUZGyegh5zqAbgrtQ_UNvEeqfa"
+ },
+ "shop": {
+  "_note": "Customer accounts and orders (decision 32): base address of the server functions.",
+  "url": "https://kqldulgljqrpwrndiwgc.supabase.co/rest/v1/rpc/",
+  "key": "sb_publishable_YUtQ3YUZGyegh5zqAbgrtQ_UNvEeqfa"
  }
 }

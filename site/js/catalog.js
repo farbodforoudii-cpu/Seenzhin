@@ -204,7 +204,7 @@ export function parseRoute(hash) {
   const query = Object.fromEntries(new URLSearchParams(qs));
   const page = parts[0] || 'home';
   if (page === 'p' && parts[1]) return { page: 'product', id: parts[1], query };
-  if (['home', 'shop', 'custom', 'saved', 'about', 'care', 'contact', 'preview'].includes(page)) return { page, query };
+  if (['home', 'shop', 'custom', 'saved', 'about', 'care', 'contact', 'preview', 'account'].includes(page)) return { page, query };
   return { page: 'notfound', query };
 }
 export function shopHash(q) {

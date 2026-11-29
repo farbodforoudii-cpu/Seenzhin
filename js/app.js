@@ -14,7 +14,7 @@ import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPric
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۳۲';
+const APP_VERSION = '۳۳';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -936,6 +936,21 @@ function numCell(key, label, unit, val, dec = false) {
   const shown = val == null ? '' : dec ? fmtDec(val) : fmt(val);
   return `<label class="cell"><span>${label}</span><input class="bare" data-num="${key}" ${dec ? 'data-dec="1"' : ''} inputmode="decimal" placeholder="وارد نشده" value="${shown}"><em class="u">${unit}</em></label>`;
 }
+// Customers who made an account on the site (decision 32). Servin sets a temporary password for one who forgot
+// theirs and sends it; the customer changes it after signing in.
+function shopAccountsBox() {
+  const L = S.shopCust, tmp = S.shopTmp;
+  let rows;
+  if (L === undefined) rows = `<button class="cell" data-shopload><span>نمایش حساب‌ها</span>${svg('chev')}</button>`;
+  else if (L === null) rows = '<div class="cell"><span class="sec">در حال خواندن…</span></div>';
+  else if (!L.length) rows = '<div class="cell"><span class="sec">هنوز کسی در سایت حساب نساخته است.</span></div>';
+  else rows = L.map(c => `<div class="cell"><span class="c-main"><b>${esc(c.name)}</b><small dir="ltr">${esc(c.phone)}${c.email ? '، ' + esc(c.email) : ''}</small></span><button class="pill" data-shopreset="${esc(c.id)}">رمز موقت</button></div>`
+    + (tmp && tmp.id === c.id ? `<div class="cell sub"><span class="c-main"><b dir="ltr">${esc(tmp.pass)}</b><small>رمز موقت؛ فقط همین یک بار نشان داده می‌شود</small></span><button class="pill" data-shopmsg>کپی پیام</button></div>` : '')).join('');
+  return `<div class="stitle">حساب‌های مشتری در سایت</div><div class="group enter">${rows}</div>
+    <p class="foot">اگر مشتری رمزش را فراموش کرد: «رمز موقت» را بزنید و پیام را برایش بفرستید. بعد از ورود، خودش رمز را عوض می‌کند.</p>`;
+}
+const shopTmpMessage = t => `سلام، رمز موقت حساب شما در سایت سین ژین: ${t.pass}\nبا شمارهٔ ${t.phone} و همین رمز وارد شوید و از «حساب کاربری» ← «تغییر رمز» رمز تازه بگذارید.`;
+
 function viewSettings() {
   const st = S.settings;
   const metals = MATERIALS.filter(x => x.id !== 'none');
@@ -960,6 +975,7 @@ function viewSettings() {
       <button class="cell" data-copycode><span>کپی کد اتصال برای گوشی دیگر</span>${svg('chev')}</button>
       <button class="cell danger-row" data-signout><span>خروج از حساب روی این گوشی</span></button></div>
       <p class="foot">هر تغییر چند ثانیه بعد روی گوشی دیگر هم می‌آید. شناسهٔ حساب روی هر دو گوشی باید یکی باشد؛ اگر فرق دارد، نام یا رمز یکی نیست.</p>`;
+    h += shopAccountsBox();
   }
   h += `<div class="stitle">این گوشی مال کیست؟</div><div class="group enter"><div class="cell"><div class="seg wide">${Object.entries(WHO).map(([k, n]) => `<button class="${S.who === k ? 'on' : ''}" data-who="${k}">${n}</button>`).join('')}</div></div></div>
     <p class="foot">در تاریخچه کنار هر کار نوشته می‌شود چه کسی آن را انجام داده.</p>`;
@@ -1384,6 +1400,24 @@ function bind() {
       t.disabled = true; t.textContent = 'در حال اتصال…';
       try { await sync.joinCode(c); await load(); render(); island('وصل شدید؛ اطلاعات حساب آمد'); }
       catch (e) { island(e.message); render(); }
+      return;
+    }
+    if ('shopload' in ds) {
+      S.shopCust = null; render();
+      try { S.shopCust = await sync.shopCustomers(); } catch (e) { S.shopCust = undefined; island(/failed to fetch|load failed|network/i.test(e.message) ? 'اتصال به سرور برقرار نشد.' : e.message); }
+      return render();
+    }
+    if (ds.shopreset) {
+      const c = (S.shopCust || []).find(x => x.id === ds.shopreset); if (!c) return;
+      if (!confirm(`برای «${c.name}» رمز موقت ساخته شود؟ رمز فعلی‌اش دیگر کار نمی‌کند.`)) return;
+      try { S.shopTmp = { id: c.id, phone: c.phone, pass: await sync.shopReset(c.id) }; render(); island('رمز موقت ساخته شد'); }
+      catch (e) { island(/failed to fetch|load failed|network/i.test(e.message) ? 'اتصال به سرور برقرار نشد.' : e.message); }
+      return;
+    }
+    if ('shopmsg' in ds) {
+      const m = shopTmpMessage(S.shopTmp);
+      try { if (navigator.share) { await navigator.share({ text: m }); return; } } catch { /* cancelled */ }
+      try { await navigator.clipboard.writeText(m); island('پیام کپی شد؛ برای مشتری بفرستید'); } catch { prompt('این پیام را کپی کنید:', m); }
       return;
     }
     if ('copycode' in ds) {

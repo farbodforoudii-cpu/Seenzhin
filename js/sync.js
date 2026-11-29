@@ -212,6 +212,11 @@ export const sync = {
     return true;
   },
 
+  // Site customer accounts (decision 32): list, and a temporary password for one who forgot theirs.
+  // Only this shared account's key opens them.
+  shopCustomers: () => rpc('shop_admin_customers', { p_key: S.key }),
+  shopReset: id => rpc('shop_admin_reset', { p_key: S.key, p_customer: id }),
+
   // Leave the account on this device only; data here and on the server stay.
   async signOut() {
     S.key = null; S.user = null; S.cursor = null; S.fp = ''; S.status = 'off';

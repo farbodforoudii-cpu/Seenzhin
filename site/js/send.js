@@ -20,3 +20,19 @@ export function sendSignal(cfg, kind, product) {
       body: JSON.stringify({ p_kind: kind, p_product: product }) }).catch(() => {});
   } catch { /* old browser */ }
 }
+
+// Customer accounts (decision 32): one server function by name. Returns { data } or { error: '<short code>' };
+// 'network' when the server cannot be reached.
+export async function callShop(cfg, fn, args, timeoutMs = 12000) {
+  if (!cfg || !cfg.url) return { error: 'network' };
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctl && setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(cfg.url.replace(/\/?$/, '/') + fn, { method: 'POST', signal: ctl && ctl.signal,
+      headers: { 'Content-Type': 'application/json', ...(cfg.key ? { apikey: cfg.key } : {}) }, body: JSON.stringify(args) });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) return { error: (body && body.message) || 'unknown' };
+    if (body && typeof body === 'object' && !Array.isArray(body) && body.error) return { error: body.error };
+    return { data: body };
+  } catch { return { error: 'network' }; } finally { if (timer) clearTimeout(timer); }
+}
