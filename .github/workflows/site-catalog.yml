@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/tender-fermi-pp01n2]
-    paths: [site/tools/**, .github/workflows/site-catalog.yml]
+    paths: [site/tools/**, site/index.html, .github/workflows/site-catalog.yml]
 permissions:
   contents: write
 concurrency:
@@ -32,7 +32,7 @@ jobs:
         run: |
           git config user.name "seenzhin-catalog-bot"
           git config user.email "seenzhin-catalog-bot@users.noreply.github.com"
-          git add -A site/data/catalog.json site/img/p
+          git add -A site/data/catalog.json site/img/p site/p site/sitemap.xml
           git diff --cached --quiet && { echo "no change"; exit 0; }
           git commit -m "Site catalog: update from the app"
           git push

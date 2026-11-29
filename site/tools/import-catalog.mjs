@@ -2,12 +2,14 @@
 //   site/data/catalog.json  (same format, photos as { id, url })
 //   site/img/p/<photo id>.jpg     (full size, for the product gallery)
 //   site/img/p/<photo id>-s.jpg   (small, ~640 px, for cards and gallery thumbnails; needs the sharp package)
+//   site/p/<product id>.html      (one real page per product: title, photo and price for search engines and link previews)
+//   site/sitemap.xml
 // Usage: node site/tools/import-catalog.mjs path/to/seenzhin-catalog-YYYY-MM-DD.json
 // Only what the app already made public is written (the app's siteCatalog decides the fields).
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { catalogOk, normalize } from '../js/catalog.js';
+import { catalogOk, normalize, productPage, pageFile, sitemap } from '../js/catalog.js';
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ALLOWED = ['id', 'title', 'desc', 'category', 'type', 'material', 'weight', 'price', 'availability', 'photos'];
@@ -52,12 +54,28 @@ export async function writeSiteCatalog(raw, shrink) {
   let old = null; try { old = JSON.parse(readFileSync(file, 'utf8')); } catch { /* first run */ }
   const changed = !old || JSON.stringify(old.items) !== JSON.stringify(items);
   if (changed) writeFileSync(file, JSON.stringify(cat, null, 1) + '\n');
-  return { items: items.length, photos: n, changed };
+  const pages = writePages(changed ? cat : old);
+  return { items: items.length, photos: n, changed, pages };
+}
+
+// Product pages and sitemap from the catalog and site/index.html. Always rewritten (same input → same bytes, so a
+// changed index.html reaches every page without a catalog change). The address comes from site/data/site.json «url».
+export function writePages(cat) {
+  let base = '';
+  try { base = JSON.parse(readFileSync(join(SITE, 'data', 'site.json'), 'utf8')).url || ''; } catch { /* no address yet */ }
+  const tpl = readFileSync(join(SITE, 'index.html'), 'utf8');
+  const dir = join(SITE, 'p');
+  if (existsSync(dir)) rmSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true });
+  const items = normalize(cat);
+  for (const p of items) writeFileSync(join(SITE, pageFile(p.id)), productPage(tpl, p, base));
+  if (base) writeFileSync(join(SITE, 'sitemap.xml'), sitemap(items, base, cat.at));
+  return items.length;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const src = process.argv[2];
   if (!src) { console.error('usage: node site/tools/import-catalog.mjs <catalog.json>'); process.exit(2); }
   const r = await writeSiteCatalog(JSON.parse(readFileSync(src, 'utf8')));
-  console.log(`${r.items} products, ${r.photos} photos → site/data/catalog.json, site/img/p/${r.changed ? '' : ' (no change)'}`);
+  console.log(`${r.items} products, ${r.photos} photos, ${r.pages} pages → site/data/catalog.json, site/img/p/, site/p/${r.changed ? '' : ' (no change)'}`);
 }

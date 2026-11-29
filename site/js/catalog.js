@@ -187,3 +187,53 @@ export function shopHash(q) {
   const s = new URLSearchParams(Object.entries(q).filter(([, v]) => v && !(v === 'new'))).toString();
   return '#/shop' + (s ? '?' + s : '');
 }
+
+// ---------- one real page per product (written by the sync tool, decision 29) ----------
+// A real address (p/<id>.html) so search engines and WhatsApp/Telegram previews see the product's own title, photo
+// and price; people get the same site (the page loads main.js, which renders that product).
+export const pageFile = id => `p/${String(id).replace(/[^\w-]/g, '')}.html`;
+
+export function productPage(tpl, p, base) {
+  base = String(base || '').replace(/\/?$/, '/');
+  const abs = u => base ? new URL(u, base).href : u;
+  const url = abs(pageFile(p.id));
+  const kind = [p.type || p.category, p.material === 'نقره' ? 'نقرهٔ ۹۲۵' : p.material].filter(Boolean).join('، ');
+  const title = `${p.title}${kind ? ' — ' + kind : ''} | سین ژین`;
+  const desc = (p.desc || `${p.title}${kind ? '، ' + kind : ''}؛ دست‌ساز سین ژین. ${AVAIL[p.availability].hint}.`).replace(/\s+/g, ' ').slice(0, 160);
+  const img = p.photos[0] ? abs(p.photos[0]) : abs('img/logo-sun.png');
+  const ld = { '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.desc || undefined,
+    image: p.photos.map(abs), sku: p.id, url, brand: { '@type': 'Brand', name: 'Seenzhin' }, category: p.category || undefined,
+    offers: p.price ? { '@type': 'Offer', url, price: p.price * 10, priceCurrency: 'IRR',
+      availability: p.availability === 'available' ? 'https://schema.org/InStock' : 'https://schema.org/PreOrder' } : undefined };
+  const head = [
+    `<base href="../">`,
+    `<link rel="canonical" href="${esc(url)}">`,
+    `<script type="application/ld+json" id="ld">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
+  ].join('\n  ');
+  // What a reader without JavaScript (or a search engine) sees; main.js replaces it with the full page.
+  const body = `<article class="static-p"><h1>${esc(p.title)}</h1>${kind ? `<p>${esc(kind)}</p>` : ''}`
+    + (p.photos[0] ? `<img src="${esc(p.photos[0])}" alt="${esc(p.title)}" width="640">` : '')
+    + `<p>${p.price ? toman(p.price) : 'قیمت: تماس بگیرید'}، ${AVAIL[p.availability].name}</p>`
+    + (p.desc ? `<p>${esc(p.desc)}</p>` : '') + `<p><a href="#/shop">همهٔ آثار سین ژین</a></p></article>`;
+  const setMeta = (h, attr, k, v) => h.replace(new RegExp(`(<meta ${attr}="${k}" content=")[^"]*(")`), (_, a, b) => a + esc(v) + b);
+  let h = tpl.replace('<meta charset="utf-8">', () => `<meta charset="utf-8">\n  ${head}`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`);
+  h = setMeta(h, 'name', 'description', desc);
+  h = setMeta(h, 'property', 'og:type', 'product');
+  h = setMeta(h, 'property', 'og:title', title);
+  h = setMeta(h, 'property', 'og:description', desc);
+  h = setMeta(h, 'property', 'og:image', img).replace(/(<meta property="og:image"[^>]*>)/, (m) => `${m}\n  <meta property="og:url" content="${esc(url)}">`);
+  h = h.replace('<body>', () => `<body data-product="${esc(p.id)}">`)
+    .replace('href="#app"', () => `href="${esc(pageFile(p.id))}#app"`)
+    .replace('<main id="app" tabindex="-1"></main>', () => `<main id="app" tabindex="-1">${body}</main>`);
+  return h;
+}
+
+// sitemap.xml for search engines: home, shop, every product page.
+export function sitemap(items, base, at) {
+  base = String(base || '').replace(/\/?$/, '/');
+  const day = String(at || '').slice(0, 10);
+  const u = loc => `  <url><loc>${esc(loc)}</loc>${day ? `<lastmod>${day}</lastmod>` : ''}</url>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
+    + [u(base), ...items.map(p => u(new URL(pageFile(p.id), base).href))].join('\n') + '\n</urlset>\n';
+}

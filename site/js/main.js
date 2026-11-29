@@ -1,7 +1,7 @@
 // Seenzhin website: router, pages and events. Rules live in catalog.js (tested in Node).
 import { sendRequest, sendSignal } from './send.js';
 import {
-  normalize, catalogOk, filterItems, categoriesOf, related, specs, orderMessage, customRequest, waLink, igLink, tgLink,
+  normalize, catalogOk, pageFile, filterItems, categoriesOf, related, specs, orderMessage, customRequest, waLink, igLink, tgLink,
   parseRoute, shopHash, shortPrice, toman, esc, faDigits, fmt, fmtDec, iso, AVAIL, catName,
   CUSTOM_KINDS, CUSTOM_METALS, CUSTOM_BUDGETS,
 } from './catalog.js';
@@ -32,6 +32,12 @@ function signal(type, id) {
   seen.k.push(key); store.set('sent', { day, k: seen.k.slice(-500) });
   sendSignal(S.site.signals, type, id);
 }
+
+// A product's own page (site/p/<id>.html) has no hash: it is that product. Links shared from the site point there,
+// so WhatsApp, Telegram and search engines see the product's title, photo and price.
+const PAGE = document.body.dataset.product || '';
+const route = () => parseRoute(location.hash || (PAGE ? '#/p/' + encodeURIComponent(PAGE) : ''));
+const pageUrl = id => S.site.url ? new URL(pageFile(id), S.site.url).href : location.href;
 
 // ---------- data ----------
 async function load() {
@@ -141,7 +147,7 @@ function product(id) {
   const p = S.items.find(x => x.id === id);
   if (!p) return notfound('این اثر روی سایت نیست؛ شاید فروخته شده یا برداشته شده است.');
   signal('view', p.id);
-  const msg = orderMessage(p, location.href);
+  const msg = orderMessage(p, pageUrl(p.id));
   const saved = S.saved.has(p.id);
   const rel = related(S.items, p);
   const meta = [p.type || p.category, p.material === 'نقره' ? 'نقرهٔ ۹۲۵' : p.material, p.weight ? `${iso(fmtDec(p.weight))} گرم` : ''].filter(Boolean).join('، ');
@@ -259,7 +265,7 @@ function notfound(text = 'این صفحه پیدا نشد.') { return `<div clas
 const TITLES = { home: '', shop: 'آثار', custom: 'سفارش اختصاصی', saved: 'ذخیره‌ها', about: 'دربارهٔ ما', care: 'راهنمای نگهداری', contact: 'تماس', preview: 'پیش‌نمایش', notfound: 'پیدا نشد' };
 let lastPage = '';
 function render() {
-  const r = parseRoute(location.hash);
+  const r = route();
   if (r.page !== 'custom') { delete S.form._message; delete S.form._errors; }
   let html, title = TITLES[r.page] || '';
   if (!S.loaded) html = `<div class="loading" aria-busy="true">${mark()}</div>`;
@@ -293,7 +299,7 @@ function setProductMeta(p) {
   if (!p) return;
   el = document.createElement('script'); el.type = 'application/ld+json'; el.id = 'ld';
   el.textContent = JSON.stringify({ '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.desc || undefined,
-    image: p.photos.map(u => new URL(u, location.href).href), sku: p.id, brand: { '@type': 'Brand', name: 'Seenzhin' },
+    image: p.photos.map(u => new URL(u, document.baseURI).href), sku: p.id, brand: { '@type': 'Brand', name: 'Seenzhin' },
     offers: p.price ? { '@type': 'Offer', price: p.price * 10, priceCurrency: 'IRR',
       availability: p.availability === 'available' ? 'https://schema.org/InStock' : 'https://schema.org/PreOrder' } : undefined });
   document.head.appendChild(el);
@@ -358,18 +364,18 @@ document.addEventListener('click', async e => {
   }
   if (t.dataset.slide) { goSlide(+t.dataset.slide); return; }
   if ('share' in t.dataset) {
-    const data = { title: document.title, url: location.href };
-    try { if (navigator.share) await navigator.share(data); else { await navigator.clipboard.writeText(location.href); toast('پیوند کپی شد'); } } catch { /* cancelled */ }
+    const r = route(), url = r.page === 'product' ? pageUrl(r.id) : location.href, data = { title: document.title, url };
+    try { if (navigator.share) await navigator.share(data); else { await navigator.clipboard.writeText(url); toast('پیوند کپی شد'); } } catch { /* cancelled */ }
     return;
   }
   if (t.dataset.dm != null) {
     // Instagram cannot prefill a Direct message: copy the text, then open the profile.
     try { await navigator.clipboard.writeText(t.dataset.dm); toast('متن پیام کپی شد؛ در دایرکت بچسبانید'); } catch { toast('صفحهٔ اینستاگرام باز می‌شود'); }
-    const m = location.hash.match(/^#\/p\/([^?]+)/); if (m) signal('ask', decodeURIComponent(m[1]));
+    { const r = route(); if (r.page === 'product') signal('ask', r.id); }
     setTimeout(() => window.open(igLink(S.site.instagram), '_blank', 'noopener'), 350);
     return;
   }
-  if (t.dataset.signal === 'ask') { const m = location.hash.match(/^#\/p\/([^?]+)/); if (m) signal('ask', decodeURIComponent(m[1])); return; }
+  if (t.dataset.signal === 'ask') { { const r = route(); if (r.page === 'product') signal('ask', r.id); } return; }
   if ('newcustom' in t.dataset) { delete S.form._message; render(); return; }
   if ('retry' in t.dataset) { S.loaded = false; S.failed = false; render(); load(); }
 });

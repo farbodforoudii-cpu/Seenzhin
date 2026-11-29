@@ -126,3 +126,31 @@ console.log('site core ok');
   assert.deepEqual(p.small, ['img/p/1-s.jpg', 'img/p/2.jpg']);
   console.log('small photos ok');
 }
+{
+  // One real page per product (decision 29): own title, description, photo, price and address; nothing unescaped.
+  const { normalize, productPage, pageFile, sitemap } = await import('../site/js/catalog.js');
+  const tpl = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  const base = 'https://example.org/site/';
+  const [p] = normalize({ app: 'seenzhin', kind: 'catalog', v: 1, items: [{ id: 'ab-1', title: 'انگشتر <b>"$&"</b>', desc: '', category: 'جواهرات',
+    type: 'انگشتر', material: 'نقره', price: 7300000, availability: 'available', photos: [{ id: '1', url: 'img/p/1.jpg' }] }] });
+  assert.equal(pageFile('a/../b'), 'p/ab.html');
+  const h = productPage(tpl, p, base);
+  assert.ok(h.includes('<base href="../">'));
+  assert.ok(h.includes('<link rel="canonical" href="https://example.org/site/p/ab-1.html">'));
+  assert.ok(h.includes('<meta property="og:image" content="https://example.org/site/img/p/1.jpg">'));
+  assert.ok(h.includes('<meta property="og:url" content="https://example.org/site/p/ab-1.html">'));
+  assert.ok(h.includes('<meta property="og:type" content="product">'));
+  assert.ok(h.includes('<title>انگشتر &lt;b&gt;&quot;$&amp;&quot;&lt;/b&gt; — انگشتر، نقرهٔ ۹۲۵ | سین ژین</title>'));
+  assert.ok(!h.includes('<b>"'), 'title must be escaped everywhere');
+  assert.ok(h.includes('<body data-product="ab-1">'));
+  assert.ok(h.includes('href="p/ab-1.html#app"'), 'skip link stays on the page despite <base>');
+  const ld = JSON.parse(h.match(/<script type="application\/ld\+json" id="ld">(.*?)<\/script>/)[1]);
+  assert.equal(ld.offers.price, 73000000); assert.equal(ld.offers.priceCurrency, 'IRR');
+  assert.equal(ld.offers.availability, 'https://schema.org/InStock');
+  assert.ok(!/<\/b>/.test(h.match(/id="ld">(.*?)<\/script>/)[1]), 'no raw tags inside JSON-LD');
+  assert.ok(/<main id="app" tabindex="-1"><article class="static-p">/.test(h));
+  const sm = sitemap([p], base, '2026-11-28T09:00:00Z');
+  assert.ok(sm.includes('<loc>https://example.org/site/</loc><lastmod>2026-11-28</lastmod>'));
+  assert.ok(sm.includes('<loc>https://example.org/site/p/ab-1.html</loc>'));
+  console.log('product pages ok');
+}
