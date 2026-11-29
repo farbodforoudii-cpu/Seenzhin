@@ -54,6 +54,20 @@ const USER = 'zz-test-' + Date.now().toString(36), PASS = 'test-pass-123';
     await new Promise(r => { const t = db.transaction(['customers', 'kv'], 'readwrite'); t.objectStore('customers').clear(); t.objectStore('kv').put(1, 'syncKinds'); t.oncomplete = r; }); });
   await A.p.reload(); await A.p.waitForTimeout(1500);
   console.log('old phone recovers customer:', await seeCust());
+  // Moving servers (1405/09/08): the new server starts empty; the first run of the new version sends everything,
+  // each record with its own date, and a second phone still sees it all.
+  const before = [...items.values()].filter(i => i.app === 'seenzhin' && i.data.kind !== 'signal').map(i => i.data.id + '@' + i.data.updatedAt).sort();
+  items.clear();
+  await A.p.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 7); q.onsuccess = () => r(q.result); });
+    await new Promise(r => { const t = db.transaction(['kv'], 'readwrite'); t.objectStore('kv').put('https://old.example.supabase.co', 'syncServer'); t.oncomplete = r; }); });
+  await A.p.reload(); await A.p.waitForTimeout(6000);
+  const after = [...items.values()].filter(i => i.app === 'seenzhin').map(i => i.data.id + '@' + i.data.updatedAt).sort();
+  console.log('move: all records on the new server with their own dates:', before.length > 0 && JSON.stringify(before) === JSON.stringify(after), before.length, after.length);
+  const clockBefore = clock; await A.p.reload(); await A.p.waitForTimeout(2500);
+  console.log('move: happens once:', clock === clockBefore);
+  const D = await mk(); await D.p.click('[data-tab="settings"]'); await D.p.fill('#sc', code); await D.p.click('[data-joincode]'); await D.p.waitForTimeout(5000);
+  await D.p.click('[data-tab="home"]'); await D.p.waitForTimeout(500);
+  console.log('move: new phone sees product:', await D.p.locator('.pname', { hasText: 'تندیس آزمون همگام' }).count());
   await A.p.click('[data-tab="settings"]'); await A.p.waitForTimeout(300);
   await A.p.screenshot({ path: (process.env.OUT || '/tmp/seenzhin-shots/') + 'sync-settings.png' });
   console.log('user', USER, 'errors', A.errs, B.errs);

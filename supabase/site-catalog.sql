@@ -1,0 +1,52 @@
+-- App → website: the public source the site's scheduled sync reads (decision 24). Only products marked «روی سایت نشان بده»,
+-- public fields, approved price, sale counts without customers, photos. Copied as-is from the shared project to Seen Zhin's own.
+create or replace function public.seenzhin_site_catalog(p_photos boolean default true)
+returns jsonb language sql stable security definer set search_path = '' as $function$
+  with sp as (select '9d311a45-25c3-4c2d-8774-5e21deeba75c'::uuid as id),
+  prod as (
+    select e.data->'value' v
+    from public.eco_items e, sp
+    where e.app = 'seenzhin' and e.space_id = sp.id and e.kind = 'product'
+      and coalesce(e.data->>'deleted', 'false') <> 'true'
+      and coalesce((e.data->'value'->>'onSite')::boolean, false)
+  ),
+  inv as (
+    select e.data->'value' v
+    from public.eco_items e, sp
+    where e.app = 'seenzhin' and e.space_id = sp.id and e.kind = 'invoice'
+      and coalesce(e.data->>'deleted', 'false') <> 'true'
+  ),
+  inv_tot as (
+    select v,
+      greatest(0, coalesce((select sum(coalesce((x->>'price')::numeric, 0) * coalesce((x->>'qty')::numeric, 1)) from jsonb_array_elements(coalesce(v->'items', '[]'::jsonb)) x), 0)
+        - coalesce((v->>'discount')::numeric, 0) + coalesce((v->>'shipping')::numeric, 0)) as total,
+      coalesce((v->>'paid')::numeric, 0) as paid
+    from inv
+  ),
+  sales as (
+    select it->>'productId' as pid, coalesce((it->>'qty')::int, 1) as qty,
+      (t.total > 0 and t.paid >= t.total) as paid, coalesce(t.v->'paidAt', t.v->'date') as at
+    from inv_tot t, jsonb_array_elements(coalesce(t.v->'items', '[]'::jsonb)) it
+    where it->>'productId' in (select v->>'id' from prod)
+  ),
+  photo_ids as (select distinct jsonb_array_elements_text(coalesce(v->'photos', '[]'::jsonb)) as pid from prod)
+  select jsonb_build_object(
+    'app', 'seenzhin', 'kind', 'site-source', 'v', 1, 'at', now(),
+    'suppliers', (select e.data->'value'->'suppliers' from public.eco_items e, sp where e.app = 'seenzhin' and e.space_id = sp.id and e.id = 's:kv:settings'),
+    'products', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', v->'id', 'title', v->'title', 'desc', v->'desc', 'cat', v->'cat', 'sub', v->'sub', 'material', v->'material',
+        'weight', v->'weight', 'photos', v->'photos', 'onSite', true,
+        'approved', case when v->'approved'->'price' is not null then jsonb_build_object('price', v->'approved'->'price') end,
+        'stock', v->'stock', 'stockAt', v->'stockAt', 'status', v->'status', 'createdAt', v->'createdAt')
+      order by (v->>'createdAt')::numeric desc nulls last) from prod), '[]'::jsonb),
+    'sales', coalesce((select jsonb_agg(jsonb_build_object('productId', pid, 'qty', qty, 'paid', paid, 'at', at)) from sales), '[]'::jsonb),
+    'photos', case when p_photos then coalesce((
+      select jsonb_object_agg(e.data->>'key', e.data->'value')
+      from public.eco_items e, sp
+      where e.app = 'seenzhin' and e.space_id = sp.id and e.kind = 'photo'
+        and coalesce(e.data->>'deleted', 'false') <> 'true'
+        and e.data->>'key' in (select pid from photo_ids)), '{}'::jsonb) else '{}'::jsonb end
+  );
+$function$;
+revoke all on function public.seenzhin_site_catalog(boolean) from public;
+grant execute on function public.seenzhin_site_catalog(boolean) to anon, authenticated;

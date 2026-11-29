@@ -33,6 +33,11 @@ async function fetchSource() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const src = process.argv[2] ? JSON.parse(readFileSync(process.argv[2], 'utf8')) : await fetchSource();
-  const r = await writeSiteCatalog(buildCatalog(src));
+  const cat = buildCatalog(src);
+  // Safety: an empty answer while the site shows works is far more likely a fresh or unreachable server
+  // (e.g. right after moving servers, before the phones have sent their data) than Servin hiding everything.
+  let shown = 0; try { shown = JSON.parse(readFileSync(new URL('../data/catalog.json', import.meta.url), 'utf8')).items.length; } catch { /* none yet */ }
+  if (!cat.items.length && shown && !process.env.ALLOW_EMPTY) { console.log(`server has no products but the site shows ${shown}; catalog kept (set ALLOW_EMPTY=1 to empty it)`); process.exit(0); }
+  const r = await writeSiteCatalog(cat);
   console.log(`${r.items} products, ${r.photos} photos, ${r.pages} pages${r.changed ? ' → catalog updated' : ' (no change)'}`);
 }

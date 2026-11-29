@@ -64,7 +64,7 @@
 
 ## ۲. درخواست‌ها (سایت ← اپ) — **فعال از ۱۴۰۵/۰۹/۰۷** (بند ۲۶)
 
-**فرستادن:** `POST {SUPABASE_URL}/rest/v1/rpc/seenzhin_site_request` با سرآیند `apikey: {SUPABASE_KEY}` (همان کلید عمومی `js/config.js`)
+**فرستادن:** (از ۱۴۰۵/۰۹/۰۸ سرور جدای سین ژین `kqldulgljqrpwrndiwgc`؛ آدرس و کلید در `site/data/site.json`) `POST {SUPABASE_URL}/rest/v1/rpc/seenzhin_site_request` با سرآیند `apikey: {SUPABASE_KEY}` (همان کلید عمومی `js/config.js`)
 و بدنهٔ `{"p_req": <درخواست>}`. جواب موفق: `{"ok": true, "id": "r…"}`؛ خطا: HTTP 400 با پیام کوتاه انگلیسی (`bad phone`، `no contact`، `busy, try later`، …).
 ```js
 async function sendRequest(req) {           // req = همان شیئی که customRequest() در site/js/catalog.js می‌سازد

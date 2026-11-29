@@ -1,5 +1,5 @@
 // Shared account: one username + password for Servin and Farbod; every device signed in sees the same data.
-// Uses the ecosystem's Supabase project (eco_* functions, app = 'seenzhin'). The username and password are turned
+// Uses Seen Zhin's own Supabase project (eco_* functions, app = 'seenzhin'; until 1405/09/08 the ecosystem's shared one). The username and password are turned
 // into a long key on the device (PBKDF2); the server keeps only the SHA-256 of that key, never the password.
 // Each record is a whole JSON copy; the newer `updatedAt` wins, so the last change to a product is kept.
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
@@ -147,6 +147,16 @@ export const sync = {
       await raw.set('syncCursor', null); await saveMeta();
     }
     await raw.set('syncKinds', KINDS_V);
+    // Moved to another server (1405/09/08: Seen Zhin's own Supabase project): read everything from the new one
+    // and send everything this phone has, once. Each record keeps its own date, so the newer copy still wins
+    // when both phones send. «signal» records are the server's own and are copied there, not sent.
+    if (S.key && (await db.get('syncServer')) !== SUPABASE_URL) {
+      S.cursor = null;
+      for (const r of Object.keys(S.meta.at)) if (!/^s:signal:/.test(r)) S.meta.dirty[r] = true;
+      await raw.set('syncCursor', null); await saveMeta();
+      await seed();
+    }
+    await raw.set('syncServer', SUPABASE_URL);
     S.fp = await fingerprint(S.key);
     S.status = S.key ? 'idle' : 'off';
     changes.onWrite = S.key ? track : null;
