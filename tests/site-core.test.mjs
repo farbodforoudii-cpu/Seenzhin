@@ -16,7 +16,7 @@ const fromApp = siteCatalog([{ id: 'a', cat: 'jewelry', sub: 'گوشواره', l
 const n0 = normalize({ items: fromApp });
 assert.equal(n0.length, 1);
 assert.deepEqual({ ...n0[0], order: undefined }, { id: 'a', title: 'شکوفه', desc: 'دست‌ساز', category: 'جواهرات', type: 'گوشواره', material: 'نقره',
-  weight: 8, price: 12000000, availability: 'available', photos: ['x.jpg'], small: ['x.jpg'], order: undefined });
+  weight: 8, price: 12000000, availability: 'available', photos: ['x.jpg'], small: ['x.jpg'], order: undefined, collection: '', single: null, sizes: [] });
 
 // The exported file (contract v1): photos as { id, data }, later { id, url }.
 const file = catalogFile(fromApp, { 'x.jpg': 'data:image/jpeg;base64,AAAA' }, new Date('2026-11-28T09:00:00Z'));
@@ -173,4 +173,41 @@ console.log('site core ok');
   assert.equal(r.request.type, 'question'); assert.equal(r.request.insta, 'sara.k'); assert.equal(r.request.message, 'سؤال دربارهٔ «چشم و اشک»\nسایز؟');
   r = productRequest(p, { type: 'weird', name: 'a', phone: '09123456789' }); assert.equal(r.request.type, 'buy', 'unknown type falls back to buy');
   console.log('product requests ok');
+}
+{
+  // Decision 33: options, collections, Mix & Match.
+  const { normalize, extrasOf, choiceOf, mixable, mixTotal, mixMessage, parseRoute, prepText, orderMessage, productRequest } = await import('../site/js/catalog.js');
+  const items = normalize({ app: 'seenzhin', kind: 'catalog', v: 1, items: [
+    { id: 'e1', title: 'نسیم', type: 'گوشواره', price: 11000000, single: 6050000, collection: 'ashna', availability: 'available', photos: [] },
+    { id: 'e2', title: 'باران', type: 'گوشواره', price: 9000000, single: 5000000, collection: 'ashna', availability: 'made-to-order', photos: [] },
+    { id: 'e3', title: 'جفت فقط', type: 'گوشواره', price: 8000000, collection: 'ashna', photos: [] },
+    { id: 'r1', title: 'موج', type: 'انگشتر', price: 7000000, availability: 'available', sizes: [{ v: '52', ready: true }, { v: '56' }, { v: '' }], photos: [] },
+    { id: 'x', title: 'بد', single: -1, sizes: 'nope', photos: [] },
+  ] });
+  assert.deepEqual(items[3].sizes, [{ v: '52', ready: true }, { v: '56', ready: false }], 'empty sizes dropped');
+  assert.equal(items[4].single, null); assert.deepEqual(items[4].sizes, []);
+  assert.deepEqual(extrasOf({ collections: [{ id: 'ashna', name: ' آشنا ', status: 'x' }, { name: 'بی‌شناسه' }], prep: { min: 0 } }),
+    { collections: [{ id: 'ashna', name: 'آشنا', desc: '', status: 'live' }], prep: { min: 10, max: 14 } });
+  assert.equal(prepText({ min: 10, max: 14 }), 'آماده‌سازی ۱۰ تا ۱۴ روز کاری');
+  let c = choiceOf(items[0], { kind: 'single' });
+  assert.deepEqual([c.kind, c.price, c.made, c.needSize, c.label], ['single', 6050000, false, false, 'لنگهٔ تک']);
+  c = choiceOf(items[2], { kind: 'single' });
+  assert.deepEqual([c.kind, c.price], ['pair', 8000000], 'no single price → pair only');
+  c = choiceOf(items[3], {});
+  assert.ok(c.needSize && !c.made);
+  c = choiceOf(items[3], { size: '56' });
+  assert.deepEqual([c.size, c.made, c.label], ['56', true, 'سایز ۵۶'], 'a size not ready is made after the order');
+  assert.equal(choiceOf(items[1], {}).made, true, 'made-to-order product');
+  assert.ok(orderMessage(items[3], 'u', c).includes('انتخاب: سایز ۵۶'));
+  const req = productRequest(items[0], { type: 'buy', name: 'مریم', phone: '09123456789', choice: choiceOf(items[0], { kind: 'single' }), now: new Date(0) });
+  assert.equal(req.request.message, 'خرید «نسیم» (لنگهٔ تک) به قیمت ۶٬۰۵۰٬۰۰۰ تومان');
+  assert.deepEqual(mixable(items, 'ashna').map(p => p.id), ['e1', 'e2']);
+  assert.deepEqual(mixable(items).map(p => p.id), ['e1', 'e2']);
+  assert.equal(mixTotal(items[0], items[1]), 11050000);
+  const mm = mixMessage(items[0], items[1], 'u');
+  assert.ok(mm.includes('گوش راست: «نسیم»، کد e1') && mm.includes('گوش چپ: «باران»، کد e2') && mm.includes('۱۱٬۰۵۰٬۰۰۰'));
+  assert.deepEqual(parseRoute('#/collection/ashna'), { page: 'collection', id: 'ashna', query: {} });
+  assert.deepEqual(parseRoute('#/collections').page, 'collections');
+  assert.deepEqual(parseRoute('#/mix?c=ashna&a=e1'), { page: 'mix', query: { c: 'ashna', a: 'e1' } });
+  console.log('options, collections, mix ok');
 }

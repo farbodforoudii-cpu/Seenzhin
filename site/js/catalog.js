@@ -74,7 +74,44 @@ export function normalize(raw) {
       // Small copies for cards and thumbnails (same order); the full photo when there is no small one.
       small: (Array.isArray(p.photos) ? p.photos : []).filter(ph => okSrc(photoSrc(ph))).map(ph => (ph && typeof ph === 'object' && okSrc(ph.small) ? ph.small : photoSrc(ph))),
       order: i,
+      // Buying options (decision 33): collection, single earring price, sizes with «ready».
+      collection: p.collection ? String(p.collection) : '',
+      single: Number(p.single) > 0 ? Math.round(Number(p.single)) : null,
+      sizes: (Array.isArray(p.sizes) ? p.sizes : []).filter(z => z && String(z.v ?? '').trim()).slice(0, 20).map(z => ({ v: String(z.v).trim().slice(0, 12), ready: !!z.ready })),
     }));
+}
+
+// Site-wide parts of the catalog (decision 33): collections and the preparation time (working days).
+export function extrasOf(raw) {
+  const r = raw && !Array.isArray(raw) ? raw : {};
+  const collections = (Array.isArray(r.collections) ? r.collections : []).filter(c => c && c.id && String(c.name || '').trim())
+    .map(c => ({ id: String(c.id), name: String(c.name).trim(), desc: String(c.desc || '').trim(), status: c.status === 'soon' ? 'soon' : 'live' }));
+  const min = Number(r.prep && r.prep.min), max = Number(r.prep && r.prep.max);
+  return { collections, prep: min > 0 && max >= min ? { min, max } : { min: 10, max: 14 } };
+}
+export const prepText = prep => `آماده‌سازی ${faDigits(prep.min)} تا ${faDigits(prep.max)} روز کاری`;
+
+// What the visitor chose on a product page: { kind: 'pair' | 'single', size }. Price and whether it is made after
+// the order (made-to-order product, or a size that is not ready) follow from it.
+export function choiceOf(p, c = {}) {
+  const kind = p.single && c.kind === 'single' ? 'single' : 'pair';
+  const size = p.sizes.length ? (p.sizes.find(z => z.v === c.size) || null) : null;
+  const price = kind === 'single' ? p.single : p.price;
+  const made = p.availability === 'made-to-order' || (size ? !size.ready : false);
+  const needSize = p.sizes.length > 0 && !size;
+  const label = [p.single ? (kind === 'single' ? 'لنگهٔ تک' : 'جفت') : '', size ? `سایز ${faDigits(size.v)}` : ''].filter(Boolean).join('، ');
+  return { kind, size: size ? size.v : '', price, made, needSize, label };
+}
+
+// Mix & Match (decision 33): earrings sold as singles, in the same collection when there is one.
+export function mixable(items, collection = '') {
+  return items.filter(p => p.single && p.type === 'گوشواره' && (!collection || p.collection === collection));
+}
+export function mixTotal(a, b) { return (a ? a.single : 0) + (b ? b.single : 0); }
+export function mixMessage(a, b, url) {
+  return ['سلام، وقت بخیر.', 'یک جفت گوشوارهٔ ترکیبی (Mix & Match) می‌خواهم:',
+    `گوش راست: «${a.title}»، کد ${a.id}`, `گوش چپ: «${b.title}»، کد ${b.id}`,
+    `جمع روی سایت: ${fmt(mixTotal(a, b))} تومان`, url || ''].filter(Boolean).join('\n');
 }
 
 // Filters from the shop page. q: free text; cat: category slug; avail: 'available' | ''; sort: 'new' | 'cheap' | 'dear'.
@@ -115,11 +152,13 @@ export function specs(p) {
 }
 
 // Message the customer sends (WhatsApp prefill, or copied for Instagram Direct). Product code lets Servin find it.
-export function orderMessage(p, url) {
+export function orderMessage(p, url, ch = null) {
+  const price = ch ? ch.price : p.price, made = ch ? ch.made : p.availability === 'made-to-order';
   return [
     'سلام، وقت بخیر.',
-    `برای «${p.title}» پیام می‌دهم${p.availability === 'made-to-order' ? ' و سفارش ساخت آن را می‌خواهم' : ''}.`,
-    p.price ? `قیمت روی سایت: ${fmt(p.price)} تومان` : '',
+    `برای «${p.title}» پیام می‌دهم${made ? ' و سفارش ساخت آن را می‌خواهم' : ''}.`,
+    ch && ch.label ? `انتخاب: ${ch.label}` : '',
+    price ? `قیمت روی سایت: ${fmt(price)} تومان` : '',
     `کد محصول: ${p.id}`,
     url || '',
   ].filter(Boolean).join('\n');
@@ -175,7 +214,9 @@ export function productRequest(p, f) {
   if (type === 'question' && note.length < 3) errors.note = 'سؤال خود را بنویسید.';
   if (note.length > 1500) errors.note = 'کوتاه‌تر بنویسید.';
   const ok = !Object.keys(errors).length;
-  const head = type === 'buy' ? `خرید «${p.title}»${p.price ? ` به قیمت ${fmt(p.price)} تومان` : ''}` : `سؤال دربارهٔ «${p.title}»`;
+  // f.choice (choiceOf on the product page): single or pair, size; its price replaces the pair price.
+  const ch = f.choice || null, price = ch ? ch.price : p.price, what = ch && ch.label ? ` (${ch.label})` : '';
+  const head = type === 'buy' ? `خرید «${p.title}»${what}${price ? ` به قیمت ${fmt(price)} تومان` : ''}` : `سؤال دربارهٔ «${p.title}»${what}`;
   const request = ok ? { kind: 'request', v: 1, id: f.id || newId(), type, productId: p.id, name: String(f.name).trim(), phone, insta,
     message: [head, note].filter(Boolean).join('\n'), budget: '', createdAt: (f.now || new Date()).toISOString() } : null;
   const message = ok ? ['سلام، وقت بخیر.', head, note, `کد محصول: ${p.id}`, `نام: ${String(f.name).trim()}`,
@@ -204,7 +245,8 @@ export function parseRoute(hash) {
   const query = Object.fromEntries(new URLSearchParams(qs));
   const page = parts[0] || 'home';
   if (page === 'p' && parts[1]) return { page: 'product', id: parts[1], query };
-  if (['home', 'shop', 'custom', 'saved', 'about', 'care', 'contact', 'preview', 'account'].includes(page)) return { page, query };
+  if (page === 'collection' && parts[1]) return { page: 'collection', id: parts[1], query };
+  if (['home', 'shop', 'custom', 'saved', 'about', 'care', 'contact', 'preview', 'account', 'collections', 'mix'].includes(page)) return { page, query };
   return { page: 'notfound', query };
 }
 export function shopHash(q) {

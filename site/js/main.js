@@ -2,12 +2,12 @@
 import { sendRequest, sendSignal, callShop } from './send.js';
 import { MONTHS, accountError, checkAccount, cleanPhone, birthOf, birthParts, forgotMessage } from './account.js';
 import {
-  normalize, catalogOk, pageFile, filterItems, categoriesOf, related, specs, orderMessage, customRequest, productRequest, ASK_TYPES, waLink, igLink, tgLink,
+  normalize, catalogOk, pageFile, filterItems, categoriesOf, related, specs, orderMessage, customRequest, productRequest, ASK_TYPES, extrasOf, prepText, choiceOf, mixable, mixTotal, mixMessage, waLink, igLink, tgLink,
   parseRoute, shopHash, shortPrice, toman, esc, faDigits, fmt, fmtDec, iso, AVAIL, catName,
   CUSTOM_KINDS, CUSTOM_METALS, CUSTOM_BUDGETS,
 } from './catalog.js';
 
-const S = { items: [], site: {}, loaded: false, failed: false, saved: new Set(), form: {}, preview: '', ask: {}, acct: { tab: 'login', f: {}, errors: {} } };
+const S = { items: [], site: {}, loaded: false, failed: false, saved: new Set(), form: {}, preview: '', ask: {}, acct: { tab: 'login', f: {}, errors: {} }, choice: {}, collections: [], prep: { min: 10, max: 14 }, mix: { slot: 'a' } };
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $('#app');
 
@@ -48,7 +48,7 @@ async function load() {
       fetch('data/site.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
     ]);
     if (!catalogOk(cat)) throw new Error('version');
-    if (!S.preview) S.items = normalize(cat);
+    if (!S.preview) { S.items = normalize(cat); Object.assign(S, extrasOf(cat)); }
     S.site = site || {};
     loadAccount();
   } catch (e) {
@@ -149,13 +149,16 @@ function product(id) {
   const p = S.items.find(x => x.id === id);
   if (!p) return notfound('این اثر روی سایت نیست؛ شاید فروخته شده یا برداشته شده است.');
   signal('view', p.id);
-  const msg = orderMessage(p, pageUrl(p.id));
+  const ch = choiceOf(p, S.choice[p.id]);
+  const msg = orderMessage(p, pageUrl(p.id), ch);
   const saved = S.saved.has(p.id);
   const rel = related(S.items, p);
   const meta = [p.type || p.category, p.material === 'نقره' ? 'نقرهٔ ۹۲۵' : p.material, p.weight ? `${iso(fmtDec(p.weight))} گرم` : ''].filter(Boolean).join('، ');
   const wa = waLink(S.site.whatsapp, msg);
   // One main action, named for what it does; on phones it sits in a bar with the price (always in reach).
-  const main = wa ? `<a class="btn primary" href="${wa}" target="_blank" rel="noopener" data-signal="ask">${icon('chat')}<span>سفارش در واتس‌اپ</span></a>`
+  // A size must be chosen first: the button then points to the sizes instead of sending a message without one.
+  const main = wa && ch.needSize ? `<button class="btn primary" data-needsize>${icon('chat')}<span>سفارش در واتس‌اپ</span></button>`
+    : wa ? `<a class="btn primary" href="${wa}" target="_blank" rel="noopener" data-signal="ask">${icon('chat')}<span>سفارش در واتس‌اپ</span></a>`
     : S.site.instagram ? `<button class="btn primary" data-dm="${esc(msg)}">${icon('insta')}<span>سفارش در اینستاگرام</span></button>` : '';
   const second = wa && S.site.instagram ? `<button class="btn" data-dm="${esc(msg)}">${icon('insta')}<span>پیام در اینستاگرام</span></button>` : '';
   return `${crumbs([['خانه', '#/'], [p.category || 'آثار', shopHash({ cat: p.category ? (categoriesOf(S.items).find(c => c.name === p.category) || {}).slug : '' })], [p.title]])}
@@ -167,9 +170,11 @@ function product(id) {
       <div class="info">
         <h1>${esc(p.title)}</h1>
         ${meta ? `<p class="meta">${meta}</p>` : ''}
-        <p class="price big" ${p.price ? `data-roll="${p.price}"` : ''}>${p.price ? toman(p.price) : 'تماس بگیرید'}</p>
+        ${collLink(p)}
+        <p class="price big" ${ch.price ? `data-roll="${ch.price}"` : ''}>${ch.price ? toman(ch.price) : 'تماس بگیرید'}</p>
         <p class="avail ${p.availability}"><i aria-hidden="true"></i>${AVAIL[p.availability].name}<span>${AVAIL[p.availability].hint}</span></p>
         ${p.desc ? `<p class="desc">${esc(p.desc)}</p>` : ''}
+        ${optionsPick(p, ch)}
         <div class="actions buy">${main}${second}</div>
         <div class="actions small">
           <button class="btn ghost save-btn ${saved ? 'on' : ''}" data-save="${esc(p.id)}" aria-pressed="${saved}">${icon('heart')}<span>${saved ? 'ذخیره شد' : 'ذخیره'}</span></button>
@@ -183,8 +188,64 @@ function product(id) {
           <p><a class="link" href="#/care">راهنمای نگهداری</a></p></details>
       </div>
     </div>
-    ${main ? `<div class="buybar" role="region" aria-label="سفارش"><span class="price">${p.price ? shortPrice(p.price) : 'تماس بگیرید'}</span>${main}</div>` : ''}
+    ${main ? `<div class="buybar" role="region" aria-label="سفارش"><span class="price">${ch.price ? shortPrice(ch.price) : 'تماس بگیرید'}</span>${main}</div>` : ''}
     ${rel.length ? `<section class="section"><h2 class="section-title">آثار دیگر</h2>${grid(rel)}</section>` : ''}`;
+}
+
+// ---------- buying options, collections, Mix & Match (decision 33) ----------
+const collOf = id => S.collections.find(c => c.id === id) || null;
+function collLink(p) { const c = collOf(p.collection); return c ? `<a class="coll-link" href="#/collection/${encodeURIComponent(c.id)}">از مجموعهٔ ${esc(c.name)}</a>` : ''; }
+// Single or pair (earrings with a single price), size (with «ready»), and the preparation time when it applies.
+function optionsPick(p, ch) {
+  let h = '';
+  if (p.single) h += `<fieldset class="opt"><legend>چطور می‌خواهید؟</legend><div class="radios" role="radiogroup">
+      ${[['pair', 'جفت', p.price], ['single', 'لنگهٔ تک', p.single]].map(([k, n, pr]) => `<label class="radio"><input type="radio" name="opt-kind" value="${k}" data-pick="${esc(p.id)}" ${ch.kind === k ? 'checked' : ''}><span>${n}${pr ? `<small>${shortPrice(pr)}</small>` : ''}</span></label>`).join('')}</div></fieldset>`;
+  if (p.sizes.length) {
+    const ring = p.type === 'انگشتر' && p.sizes.every(z => /^\d{2}$/.test(z.v) && +z.v >= 40 && +z.v <= 75);
+    h += `<fieldset class="opt" id="sizes"><legend>سایز${ch.needSize && S.choice[p.id] && S.choice[p.id].tried ? ' <span class="err">سایز را انتخاب کنید</span>' : ''}</legend><div class="radios" role="radiogroup">
+      ${p.sizes.map(z => `<label class="radio"><input type="radio" name="opt-size" value="${esc(z.v)}" data-pick="${esc(p.id)}" ${ch.size === z.v ? 'checked' : ''}><span>${esc(faDigits(z.v))}<small>${z.ready ? 'آماده' : 'ساخته می‌شود'}</small></span></label>`).join('')}</div>
+      ${ring ? `<details class="guide"><summary>سایزم را از کجا بدانم؟</summary><p>یک نخ را دور انگشت (کمی پایین‌تر از بند) بپیچید و طولش را با خط‌کش بخوانید؛ عدد به میلی‌متر همان سایز است، مثلاً ۵۴ میلی‌متر = سایز ۵۴. بین دو سایز، بزرگ‌تر را انتخاب کنید. اگر مطمئن نیستید، پیام بدهید.</p></details>` : ''}</fieldset>`;
+  }
+  if (ch.made) h += `<p class="prep">${prepText(S.prep)}؛ پیش از پرداخت هماهنگ می‌شود.</p>`;
+  const mixN = p.single ? mixable(S.items, p.collection).length : 0;
+  if (mixN >= 2) h += `<a class="link mix-link" href="#/mix?a=${encodeURIComponent(p.id)}${p.collection ? '&c=' + encodeURIComponent(p.collection) : ''}">جفت خودت را بساز: این را با یک گوشوارهٔ دیگر ترکیب کن</a>`;
+  return h;
+}
+function collections() {
+  const live = S.collections.filter(c => c.status === 'live'), soon = S.collections.filter(c => c.status === 'soon');
+  const cover = c => { const p = S.items.find(x => x.collection === c.id && x.photos.length); return p ? photo(p, 0, 'coll-img', true) : `<span class="coll-img nophoto">${mark()}</span>`; };
+  const card = c => `<a class="coll-card ${c.status === 'soon' ? 'is-soon' : ''}" href="#/collection/${encodeURIComponent(c.id)}">${cover(c)}<span class="coll-txt"><b>${esc(c.name)}</b>${c.status === 'soon' ? '<span class="soon">به‌زودی</span>' : `<small>${faDigits(S.items.filter(x => x.collection === c.id).length)} اثر</small>`}${c.desc ? `<span class="muted">${esc(c.desc)}</span>` : ''}</span></a>`;
+  if (!S.collections.length) return `${crumbs([['خانه', '#/'], ['مجموعه‌ها']])}${empty('هنوز مجموعه‌ای منتشر نشده است.', `<a class="btn" href="#/shop">دیدن آثار</a>`)}`;
+  return `${crumbs([['خانه', '#/'], ['مجموعه‌ها']])}<h1>مجموعه‌ها</h1><div class="colls">${[...live, ...soon].map(card).join('')}</div>`;
+}
+function collection(id) {
+  const c = collOf(id); if (!c) return notfound('این مجموعه پیدا نشد.');
+  const list = S.items.filter(x => x.collection === c.id), mixN = mixable(S.items, c.id).length;
+  return `${crumbs([['خانه', '#/'], ['مجموعه‌ها', '#/collections'], [c.name]])}
+    <header class="coll-head"><h1>${esc(c.name)}</h1>${c.desc ? `<p class="lead">${esc(c.desc)}</p>` : ''}
+      ${mixN >= 2 ? `<a class="btn" href="#/mix?c=${encodeURIComponent(c.id)}">جفت خودت را بساز</a>` : ''}</header>
+    ${c.status === 'soon' && !list.length ? empty('این مجموعه به‌زودی منتشر می‌شود.', `<a class="btn" href="#/shop">دیدن آثار موجود</a>`) : list.length ? grid(list) : empty('هنوز اثری در این مجموعه نیست.')}`;
+}
+// Two different single earrings, one for each ear; the price is the two singles together.
+function mix(q) {
+  const list = mixable(S.items, q.c || '');
+  const a = list.find(x => x.id === q.a) || null, b = list.find(x => x.id === q.b) || null, slot = S.mix.slot;
+  const c = collOf(q.c);
+  const head = crumbs([['خانه', '#/'], ...(c ? [['مجموعه‌ها', '#/collections'], [c.name, '#/collection/' + encodeURIComponent(c.id)]] : []), ['جفت خودت را بساز']]);
+  if (list.length < 2) return `${head}${empty('برای ساختن جفت، دست‌کم دو گوشواره‌ای که تکی فروخته می‌شوند لازم است.', `<a class="btn" href="#/shop">دیدن آثار</a>`)}`;
+  const ear = (k, p, name) => `<button class="ear ${slot === k ? 'on' : ''}" data-mixslot="${k}" aria-pressed="${slot === k}">${p ? photo(p, 0, 'ear-img', true) : `<span class="ear-img empty">${mark()}</span>`}
+    <span class="ear-txt"><small>${name}</small><b>${p ? esc(p.title) : 'انتخاب کنید'}</b>${p ? `<small>${shortPrice(p.single)}</small>` : ''}</span></button>`;
+  const same = a && b && a.id === b.id, both = a && b && !same;
+  const msg = both ? mixMessage(a, b, location.href) : '';
+  return `${head}<h1>جفت خودت را بساز</h1>
+    <p class="lead">برای هر گوش یک گوشوارهٔ تک انتخاب کنید؛ قیمت، جمع دو لنگه است.</p>
+    <div class="ears">${ear('a', a, 'گوش راست')}${ear('b', b, 'گوش چپ')}</div>
+    ${same ? `<p class="prep">هر دو لنگه یکی است؛ <a class="link" href="#/p/${encodeURIComponent(a.id)}">جفت همین را ببینید</a>.</p>` : ''}
+    ${both ? `<div class="mix-total"><span>جمع</span><b class="price">${toman(mixTotal(a, b))}</b></div>
+      ${[a, b].some(p => p.availability === 'made-to-order') ? `<p class="prep">${prepText(S.prep)}؛ پیش از پرداخت هماهنگ می‌شود.</p>` : ''}
+      <div class="done mix-send">${contactButtons(msg)}</div>` : ''}
+    <h2 class="section-title">انتخاب برای ${slot === 'a' ? 'گوش راست' : 'گوش چپ'}</h2>
+    <div class="mix-list">${list.map(p => `<button class="mix-item ${(slot === 'a' ? a : b) && (slot === 'a' ? a : b).id === p.id ? 'on' : ''}" data-mixpick="${esc(p.id)}">${photo(p, 0, 'mix-img', true)}<span><b>${esc(p.title)}</b><small>${shortPrice(p.single)}</small></span></button>`).join('')}</div>`;
 }
 
 // «Leave your number»: the request goes straight to Servin's inbox in the app (contract §2, buy/question); the
@@ -378,7 +439,7 @@ function empty(text, extra = '') { return `<div class="empty">${mark()}<p>${text
 function notfound(text = 'این صفحه پیدا نشد.') { return `<div class="empty">${mark()}<h1>پیدا نشد</h1><p>${esc(text)}</p><a class="btn" href="#/shop">دیدن آثار</a></div>`; }
 
 // ---------- render + meta ----------
-const TITLES = { home: '', shop: 'آثار', custom: 'سفارش اختصاصی', saved: 'ذخیره‌ها', about: 'دربارهٔ ما', care: 'راهنمای نگهداری', contact: 'تماس', preview: 'پیش‌نمایش', notfound: 'پیدا نشد', account: 'حساب کاربری' };
+const TITLES = { home: '', shop: 'آثار', custom: 'سفارش اختصاصی', saved: 'ذخیره‌ها', about: 'دربارهٔ ما', care: 'راهنمای نگهداری', contact: 'تماس', preview: 'پیش‌نمایش', notfound: 'پیدا نشد', account: 'حساب کاربری', collections: 'مجموعه‌ها', mix: 'جفت خودت را بساز' };
 let lastPage = '';
 function render() {
   const r = route();
@@ -396,11 +457,15 @@ function render() {
   else if (r.page === 'contact') html = contact();
   else if (r.page === 'preview') html = preview();
   else if (r.page === 'account') html = account();
+  else if (r.page === 'collections') html = collections();
+  else if (r.page === 'collection') { html = collection(r.id); const c = collOf(r.id); title = c ? c.name : 'پیدا نشد'; }
+  else if (r.page === 'mix') html = mix(r.query);
   else html = notfound();
   if (r.page !== 'product') setProductMeta(null);
   app.innerHTML = (S.preview && r.page !== 'preview' ? `<p class="preview-bar" role="status">پیش‌نمایش با کاتالوگ اپ؛ فقط روی همین صفحه</p>` : '') + html;
   document.title = title ? `${title} | سین ژین` : 'سین ژین | جواهر و آثار دست‌ساز نقره';
-  document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', a.dataset.nav === r.page || (a.dataset.nav === 'shop' && r.page === 'product')));
+  document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', a.dataset.nav === r.page || (a.dataset.nav === 'shop' && r.page === 'product') || (a.dataset.nav === 'collections' && (r.page === 'collection' || r.page === 'mix'))));
+  document.querySelectorAll('[data-navcoll]').forEach(a => { a.hidden = !S.collections.length; });
   const nSaved = S.items.filter(p => S.saved.has(p.id)).length;
   $('#savedCount').textContent = nSaved ? faDigits(nSaved) : '';
   const key = r.page + (r.id || '') + (r.page === 'shop' ? JSON.stringify({ ...r.query, q: '' }) : '');
@@ -471,6 +536,15 @@ function closeMenu() { document.body.classList.remove('menu-open'); $('#menuBtn'
 document.addEventListener('click', async e => {
   const t = e.target.closest('button, a'); if (!t) return;
   if (t.id === 'menuBtn') { const open = !document.body.classList.contains('menu-open'); document.body.classList.toggle('menu-open', open); t.setAttribute('aria-expanded', String(open)); return; }
+  if ('needsize' in t.dataset) { const id = route().id; S.choice[id] = { ...(S.choice[id] || {}), tried: true }; render(); const z = $('#sizes'); if (z) z.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+  if (t.dataset.mixslot) { S.mix.slot = t.dataset.mixslot; render(); return; }
+  if (t.dataset.mixpick) {
+    const q = { ...route().query, [S.mix.slot]: t.dataset.mixpick };
+    S.mix.slot = S.mix.slot === 'a' && !q.b ? 'b' : S.mix.slot;
+    history.replaceState(null, '', '#/mix?' + new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString()); render();
+    if (q.a && q.b) { const tot = $('.mix-total'); if (tot) tot.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    return;
+  }
   if (t.dataset.atab) { e.preventDefault(); Object.assign(S.acct, { tab: t.dataset.atab, errors: {}, forgot: false }); render(); return; }
   if ('forgot' in t.dataset) { S.acct.f = { ...S.acct.f, phone: ($('.acct [name="phone"]') || {}).value || '' }; S.acct.forgot = true; render(); $('.forgot').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
   if (t.dataset.aedit) { Object.assign(S.acct, { edit: t.dataset.aedit === '1', pw: false, errors: {}, f: t.dataset.aedit === '1' ? { name: S.acct.me.name, email: S.acct.me.email || '' } : {} }); render(); return; }
@@ -513,7 +587,7 @@ document.addEventListener('submit', e => {
     const d = Object.fromEntries(new FormData(f)), c = String(d.contact || '').trim();
     // One box for phone or Instagram: digits → phone, otherwise an Instagram id.
     const isPhone = /^[+0-9۰-۹٠-٩\s\-()]+$/.test(c);
-    const res = productRequest(p, { ...d, phone: isPhone ? c : '', insta: isPhone ? '' : c });
+    const res = productRequest(p, { ...d, phone: isPhone ? c : '', insta: isPhone ? '' : c, choice: choiceOf(p, S.choice[p.id]) });
     const a = Object.assign(S.ask[id] = S.ask[id] || {}, { f: d, open: true, errors: res.ok ? null : res.errors });
     store.set('askme', { name: d.name, contact: d.contact });
     if (res.ok) {
@@ -561,6 +635,11 @@ document.addEventListener('toggle', e => {
   if (a.open && !a.mem) { a.mem = true; const m = store.get('askme', null); if (m && m.name && !(a.f && a.f.name)) { a.f = { type: 'buy', ...(a.f || {}), ...m }; render(); } }
 }, true);
 document.addEventListener('change', async e => {
+  if (e.target.dataset && e.target.dataset.pick) {
+    const id = e.target.dataset.pick, c = S.choice[id] = { ...(S.choice[id] || {}) };
+    if (e.target.name === 'opt-kind') c.kind = e.target.value; else c.size = e.target.value;
+    const y = scrollY; render(); scrollTo(0, y); return;
+  }
   if (e.target.matches('[data-ask] [name="type"]')) {
     const form = e.target.form, id = form.dataset.ask;
     Object.assign(S.ask[id] = S.ask[id] || {}, { f: Object.fromEntries(new FormData(form)), open: true });
