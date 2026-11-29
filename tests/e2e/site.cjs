@@ -27,7 +27,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     ok(await pg.getAttribute('[data-onsite]', 'aria-checked') === 'false', scheme + ': off by default');
     await pg.click('[data-onsite]'); await pg.waitForTimeout(200);
     ok(await pg.getAttribute('[data-onsite]', 'aria-checked') === 'true', scheme + ': switch turns on');
-    const foot = await pg.locator('[data-onsite]').locator('xpath=../following-sibling::p[1]').innerText();
+    const foot = await pg.locator('[data-onsite] small').innerText();
     ok(/عکس/.test(foot) && /توضیح کوتاه فروش/.test(foot), scheme + ': says what the site still needs: ' + foot);
     await pg.evaluate(() => { const p = document.querySelector('#sheet .panel'); p.scrollTop = p.scrollHeight; }); await pg.waitForTimeout(150);
     await pg.screenshot({ path: OUT + scheme + '-site-switch.png' });
