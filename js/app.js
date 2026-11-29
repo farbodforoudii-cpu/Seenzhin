@@ -7,6 +7,7 @@ import { fmt, fmtDec, iso, parseNum, esc, faDigits, short, shortParts } from './
 import { insights, suggestInvoice, marketGap, shownPrice, jobsFor } from './analysis.js';
 import { totals, nextNumber, noFa, STATUS_NAME, renderInvoice } from './invoice.js';
 import { sync } from './sync.js';
+import { pushState, pushOn, pushOff, pushTest, isIOS } from './push.js';
 import { siteMissing, siteCatalog, catalogFile, siteDemand } from './site.js';
 import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing } from './shopopts.js';
 import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch } from './requests.js';
@@ -15,7 +16,7 @@ import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPric
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۳۵';
+const APP_VERSION = '۳۶';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -137,6 +138,10 @@ async function boot() {
   };
   sync.onChange(() => { if (S.tab === 'settings' && !$('#sheet').classList.contains('open')) render(); });
   await sync.init();
+  // Opened from a notification: straight to the site orders.
+  const go = new URLSearchParams(location.search).get('go');
+  if (go) { history.replaceState(null, '', location.pathname); doAct(go); }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) doAct(e.data.go); });
   await repairSold();
   await linkOldInvoices();
   loadMarket();
@@ -948,6 +953,20 @@ function numCell(key, label, unit, val, dec = false) {
 }
 // Customers who made an account on the site (decision 32). Servin sets a temporary password for one who forgot
 // theirs and sends it; the customer changes it after signing in.
+// Notifications on this phone (decision 35): new site orders, receipts and requests, without opening the app.
+function pushBox() {
+  if (S.push == null) { S.push = 'loading'; pushState().then(v => { S.push = v; if (S.tab === 'settings' && !$('#sheet').classList.contains('open')) render(); }); }
+  const st = S.push, busy = S.pushBusy;
+  const row = st === 'on' ? `<div class="cell"><span class="c-main"><b>خبرها روی این گوشی روشن است</b><small>سفارش و فیش تازهٔ سایت، حتی وقتی اپ بسته است</small></span><button class="pill" data-pushtest ${busy ? 'disabled' : ''}>آزمایش</button></div>
+      <button class="cell danger-row" data-pushoff><span>خاموش کردن خبرها روی این گوشی</span></button>`
+    : st === 'install' ? `<div class="cell col"><span class="c-main"><b>اول اپ را به صفحهٔ اصلی اضافه کنید</b><small>در Safari دکمهٔ اشتراک ← «Add to Home Screen»، بعد اپ را از صفحهٔ اصلی باز کنید و همین‌جا را بزنید. (iOS ۱۶٫۴ یا جدیدتر)</small></span></div>`
+    : st === 'denied' ? `<div class="cell col"><span class="c-main"><b>اجازهٔ خبر داده نشده</b><small>${isIOS() ? 'تنظیمات آیفون ← Notifications ← سین ژین ← Allow Notifications' : 'در تنظیمات مرورگر، اجازهٔ Notifications این سایت را بدهید'}؛ بعد دوباره همین‌جا را بزنید.</small></span></div>`
+    : st === 'unsupported' ? `<div class="cell"><span class="sec">این مرورگر خبر (Push) را پشتیبانی نمی‌کند.</span></div>`
+    : st === 'loading' ? `<div class="cell"><span class="sec">…</span></div>`
+    : `<button class="cell" data-pushon ${busy ? 'disabled' : ''}><span class="c-main"><b>${busy ? 'در حال روشن کردن…' : 'روشن کردن خبرها روی این گوشی'}</b><small>تا سفارش یا فیشی از سایت برسد، گوشی خبر می‌دهد</small></span>${svg('chev')}</button>`;
+  return `<div class="stitle">خبر سفارش‌های سایت</div><div class="group enter">${row}</div>
+    <p class="foot">روی هر گوشی جدا روشن می‌شود. متن خبر رمزگذاری‌شده به همان گوشی می‌رسد. اگر خبری نیامد، «آزمایش» را بزنید؛ در ایران ممکن است سرویس خبر اندروید بدون VPN نرسد.</p>`;
+}
 function shopAccountsBox() {
   const L = S.shopCust, tmp = S.shopTmp;
   let rows;
@@ -985,6 +1004,7 @@ function viewSettings() {
       <button class="cell" data-copycode><span>کپی کد اتصال برای گوشی دیگر</span>${svg('chev')}</button>
       <button class="cell danger-row" data-signout><span>خروج از حساب روی این گوشی</span></button></div>
       <p class="foot">هر تغییر چند ثانیه بعد روی گوشی دیگر هم می‌آید. شناسهٔ حساب روی هر دو گوشی باید یکی باشد؛ اگر فرق دارد، نام یا رمز یکی نیست.</p>`;
+    h += pushBox();
     h += shopAccountsBox();
   }
   h += collectionsBox();
@@ -1604,6 +1624,19 @@ function bind() {
     if ('cnew' in ds) return openCustomer(null);
     if (ds.oview) return openOrder(S.orders.find(o => o.id === ds.oview));
     if (ds.rview) { S.reqMore = false; return openRequest(S.requests.find(q => q.id === ds.rview)); }
+    if ('pushon' in ds || 'pushoff' in ds || 'pushtest' in ds) {
+      if (S.pushBusy) return;
+      S.pushBusy = true; render();
+      try {
+        if ('pushtest' in ds) island((await pushTest()) ? 'خبر آزمایشی فرستاده شد' : 'خبر نرسید؛ دوباره روشن کنید');
+        else {
+          S.push = 'pushon' in ds ? await pushOn(sync.state.key, WHO[S.who] || null) : await pushOff(sync.state.key);
+          island(S.push === 'on' ? 'خبرها روی این گوشی روشن شد' : S.push === 'denied' ? 'اجازهٔ خبر داده نشد' : 'خبرها روی این گوشی خاموش شد');
+          logEvent(S.push === 'on' ? 'خبر سفارش‌های سایت را روی این گوشی روشن کرد' : 'خبر سفارش‌های سایت را روی این گوشی خاموش کرد');
+        }
+      } catch { island('وصل نشد؛ اینترنت را بررسی کنید'); }
+      S.pushBusy = false; render(); return;
+    }
     if (ds.soview) { S.reqMore = false; return openSiteOrder(S.requests.find(q => q.id === ds.soview)); }
     if (S.req && ds.so && !S.ord && !S.inv && !S.ed) return siteOrderAct(ds.so);
     if ('payopen' in ds) {
