@@ -12,7 +12,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => m.type() === 'error' && errors.push(m.text()));
     await pg.goto('http://localhost:8771/'); await pg.waitForTimeout(400);
     await pg.evaluate(async () => {
-      const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 7); q.onsuccess = () => r(q.result); });
+      const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => r(q.result); });
       const put = (s, o, k) => new Promise(r => { const t = db.transaction(s, 'readwrite'); k ? t.objectStore(s).put(o, k) : t.objectStore(s).put(o); t.oncomplete = r; });
       await put('kv', { prices: { silver: 150000 }, pricesAt: { silver: Date.now() }, suppliers: { silver: 'self', gold: 'self', bronze: 'workshop' },
         factors: { jewelry: { designed: 2.8 }, panel: {}, volume: {} }, markup: 2, rounding: 100000, brand: {} }, 'settings');
@@ -51,7 +51,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     ok(await pg.locator('[data-xrepeat]').count() === 0, scheme + ': rent no longer offered');
     await pg.click('[data-month="-1"]'); await pg.waitForTimeout(300);
     ok((await pg.locator('#view').innerText()).includes('۵٬۰۰۰٬۰۰۰'), scheme + ': previous month shows its rent');
-    const inv = await pg.evaluate(() => new Promise(r => { const q = indexedDB.open('seenzhin', 7); q.onsuccess = () => { const g = q.result.transaction('expenses').objectStore('expenses').getAll(); g.onsuccess = () => r(g.result); }; }));
+    const inv = await pg.evaluate(() => new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => { const g = q.result.transaction('expenses').objectStore('expenses').getAll(); g.onsuccess = () => r(g.result); }; }));
     ok(inv.length === 4 && inv.find(e => e.cat === 'metal').grams === 100 && inv.filter(e => e.cat === 'rent').length === 2, scheme + ': four expenses stored (rent twice)');
     await ctx.close();
   }

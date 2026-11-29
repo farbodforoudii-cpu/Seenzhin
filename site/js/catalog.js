@@ -246,7 +246,8 @@ export function parseRoute(hash) {
   const page = parts[0] || 'home';
   if (page === 'p' && parts[1]) return { page: 'product', id: parts[1], query };
   if (page === 'collection' && parts[1]) return { page: 'collection', id: parts[1], query };
-  if (['home', 'shop', 'custom', 'saved', 'about', 'care', 'contact', 'preview', 'account', 'collections', 'mix'].includes(page)) return { page, query };
+  if (page === 'order' && parts[1]) return { page: 'order', id: parts[1], query };
+  if (['home', 'shop', 'custom', 'saved', 'about', 'care', 'contact', 'preview', 'account', 'collections', 'mix', 'cart', 'checkout'].includes(page)) return { page, query };
   return { page: 'notfound', query };
 }
 export function shopHash(q) {

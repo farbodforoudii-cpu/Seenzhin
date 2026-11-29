@@ -11,7 +11,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => m.type() === 'error' && errors.push(m.text()));
     await pg.goto('http://localhost:8771/'); await pg.waitForTimeout(400);
     await pg.evaluate(async () => {
-      const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 7); q.onsuccess = () => r(q.result); });
+      const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => r(q.result); });
       const put = (s, o, k) => new Promise(r => { const t = db.transaction(s, 'readwrite'); k ? t.objectStore(s).put(o, k) : t.objectStore(s).put(o); t.oncomplete = r; });
       await put('kv', { prices: { silver: 150000 }, pricesAt: { silver: Date.now() }, suppliers: { silver: 'self', gold: 'self', bronze: 'workshop' }, factors: { jewelry: { designed: 2.8 }, panel: {}, volume: {} }, markup: 2, rounding: 100000, brand: {} }, 'settings');
       const now = Date.now(), base = { cat: 'jewelry', sub: 'گوشواره', level: 'designed', material: 'silver', weight: 10, invoice: 1500000, stone: 0, photos: [], createdAt: now - 40 * 864e5, updatedAt: now, approved: { price: 7200000, at: now }, stock: 3, stockAt: 0, onSite: true };

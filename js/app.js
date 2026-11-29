@@ -8,14 +8,14 @@ import { insights, suggestInvoice, marketGap, shownPrice, jobsFor } from './anal
 import { totals, nextNumber, noFa, STATUS_NAME, renderInvoice } from './invoice.js';
 import { sync } from './sync.js';
 import { siteMissing, siteCatalog, catalogFile, siteDemand } from './site.js';
-import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, DEFAULT_PREP } from './shopopts.js';
-import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct } from './requests.js';
+import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing } from './shopopts.js';
+import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch } from './requests.js';
 import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, metalBought, recurringDue } from './money.js';
 import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts } from './orders.js';
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۳۴';
+const APP_VERSION = '۳۵';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -115,6 +115,7 @@ async function load() {
   S.orders = (await db.all('orders')).sort((a, b) => b.createdAt - a.createdAt);
   S.requests = await db.all('requests');
   S.signals = await db.all('signals');
+  S.receipts = await db.all('receipts');
   S.expenses = (await db.all('expenses')).sort((a, b) => b.date - a.date);
   const lg = await db.get('logo');
   S.logo = lg ? URL.createObjectURL(lg) : null;
@@ -260,6 +261,8 @@ function todo() {
   }
   // Late orders first, then ready, then due soon (orderAlerts' own order); site requests after a late one.
   const freshReq = S.requests.filter(isNew).length;
+  const todoOrd = S.requests.filter(q => isOrder(q) && orderOpen(q, S.receipts) && orderTodo(q, S.receipts)).length;
+  if (todoOrd) L.splice(0, 0, { tone: 'o', t: `${todoOrd} سفارش سایت منتظر شماست`, d: 'فیش، آماده‌سازی یا ارسال؛ برای دیدن بزنید', act: 'requests' });
   if (freshReq) L.splice(al.length && al[0].kind === 'late' ? 1 : 0, 0, { tone: 'o', t: `${freshReq} درخواست تازه از سایت`, d: 'سفارش اختصاصی، خرید یا سؤال؛ برای دیدن بزنید', act: 'requests' });
   if (sync.state.key && sync.state.status === 'error') L.push({ tone: 'r', t: 'همگام‌سازی انجام نشد', d: sync.state.error, act: 'settings' });
   for (const g of marketGap(S.settings, S.market)) L.push({ tone: 'o', t: `${MARKET_NAME[g.id]} ${Math.abs(Math.round(g.pct * 100))}٪ ${g.pct > 0 ? 'گران‌تر' : 'ارزان‌تر'} شده است`, d: `بازار ${plain(g.market)}، ثبت‌شده ${plain(g.saved)} تومان هر گرم`, act: 'market:' + g.id, btn: 'به‌روز کن' });
@@ -459,7 +462,12 @@ async function saveInvoice() {
   if (t.status === 'paid') for (const it of d.items) if (it.cost == null) it.cost = costOf(it, d);
   // The buyer is a customer (found by phone, then name, or made new).
   const c = await linkCustomer(d.customer.name, d.customer.phone);
-  if (S.inv.fromReq) { await markRequest(S.inv.fromReq, 'invoice', { invoiceId: d.id }); S.inv.fromReq = null; }
+  if (S.inv.fromReq) {
+    const rq = S.requests.find(x => x.id === S.inv.fromReq);
+    // A site order: confirming the payment is this invoice; the order moves to «paid».
+    const more = rq && isOrder(rq) ? { stage: 'paid', stageAt: { ...(rq.stageAt || {}), paid: new Date().toISOString() } } : {};
+    await markRequest(S.inv.fromReq, 'invoice', { invoiceId: d.id, ...more }); S.inv.fromReq = null;
+  }
   d.customerId = c ? c.id : null;
   // A custom order's invoice paid in full: the order is delivered.
   const ord = d.orderId && S.orders.find(o => o.id === d.orderId);
@@ -562,6 +570,7 @@ function ordersList() {
   let h = `<section class="hero enter"><span class="hero-k">سفارش‌های باز</span>
     <div class="hero-n ${open.length ? '' : 'empty'}"><b>${open.length ? faDigits(open.length) : 'سفارش بازی نیست'}</b>${open.length ? '<small>سفارش</small>' : ''}</div>
     <span class="hero-s">${say(held ? `${plain(held)} تومان بیعانه گرفته شده؛ قیمت فلزشان قفل است` : 'سفارش سفارشی: قیمت برآوردی، بیعانه، ساخت و تحویل')}</span></section>`;
+  h += siteOrdersBox();
   h += requestsBox();
   if (!S.orders.length) return h + `<div class="empty enter"><p>مشتری چیزی سفارش داد؟ همین‌جا ثبتش کنید؛ قیمت برآوردی و بیعانهٔ منصفانه خودکار حساب می‌شود.</p><button class="btn" data-onew>اولین سفارش</button></div>`;
   if (open.length) h += `<div class="stitle">در جریان</div><div class="group enter">${open.map(ocell).join('')}</div>`;
@@ -979,6 +988,7 @@ function viewSettings() {
     h += shopAccountsBox();
   }
   h += collectionsBox();
+  h += payBox();
   h += `<div class="stitle">این گوشی مال کیست؟</div><div class="group enter"><div class="cell"><div class="seg wide">${Object.entries(WHO).map(([k, n]) => `<button class="${S.who === k ? 'on' : ''}" data-who="${k}">${n}</button>`).join('')}</div></div></div>
     <p class="foot">در تاریخچه کنار هر کار نوشته می‌شود چه کسی آن را انجام داده.</p>`;
   const L = (S.log || []).slice(0, S.logAll ? 300 : 12);
@@ -1222,6 +1232,98 @@ function collectionsBox() {
     ${numCell('prep:min', 'آماده‌سازی سفارشی، از', 'روز کاری', prep.min)}${numCell('prep:max', 'تا', 'روز کاری', prep.max)}</div>
     <p class="foot">برای هر اثر، مجموعه را در صفحهٔ خودش انتخاب کنید. زمان آماده‌سازی پیش از پرداخت برای اثرهای سفارشی و سایزهای آماده‌نشده نشان داده می‌شود.</p>`;
 }
+// Paying on the site (decision 34): card-to-card. These details are shown to a customer only after they place an
+// order; the site takes orders only while the switch is on and everything below is filled.
+function payHint(k, v) {
+  if (k === 'card') return !v ? 'شانزده رقم روی کارت' : cardOk(v) ? 'درست است' : '<span class="err">شماره کامل یا درست نیست</span>';
+  if (k === 'sheba') return !v ? 'اختیاری؛ IR و ۲۴ رقم' : shebaOk(v) ? 'درست است' : '<span class="err">شبا کامل یا درست نیست</span>';
+  return '';
+}
+function payBox() {
+  const sh = S.settings.shop || {}, miss = payMissing(sh);
+  const txt = (k, label, ph, ltr) => `<label class="cell col pay"><span class="c-main"><b>${label}</b><small data-payhint="${k}">${payHint(k, sh[k] || '')}</small></span>
+    <input class="bare txt ${ltr ? 'ltr' : ''}" data-paytext="${k}" value="${esc(k === 'card' ? faDigits(cardText(sh[k] || '')) : sh[k] || '')}" placeholder="${ph}" ${ltr ? 'inputmode="numeric" dir="ltr"' : ''} autocomplete="off"></label>`;
+  return `<div class="stitle">پرداخت در سایت (کارت‌به‌کارت)</div><div class="group enter">
+    <button class="cell" data-payopen role="switch" aria-checked="${sh.open ? 'true' : 'false'}"><span class="c-main"><b>سفارش و پرداخت در سایت</b>
+      <small>${sh.open ? 'باز است؛ مشتری سفارش می‌دهد و فیش می‌فرستد' : miss.length ? say('بسته؛ مانده: ' + miss.join('، ')) : 'بسته؛ برای باز کردن بزنید'}</small></span><i class="sw ${sh.open ? 'on' : ''}"></i></button>
+    ${txt('card', 'شمارهٔ کارت', '۶۰۳۷-…', true)}${txt('sheba', 'شبا', 'IR…', true)}${txt('holder', 'نام صاحب حساب', 'همان نامی که بانک نشان می‌دهد')}${txt('bank', 'بانک', 'اختیاری')}
+    ${numCell('ship:tehran', 'ارسال، تهران', 'تومان', sh.shipTehran)}${numCell('ship:other', 'ارسال، شهرهای دیگر', 'تومان', sh.shipOther)}${numCell('ship:free', 'ارسال رایگان از', 'تومان', sh.freeOver)}</div>
+    <p class="foot">کارت و شبا فقط بعد از ثبت سفارش به همان مشتری نشان داده می‌شود. «ارسال رایگان از» اختیاری است: اگر جمع اثرها به این مبلغ برسد، ارسال صفر می‌شود. تا پرداخت تأیید نشود، چیزی در فروش ثبت نمی‌شود.</p>`;
+}
+
+// ---------- orders from the site's cart (decision 34) ----------
+// The customer pays card-to-card and sends a receipt. Servin checks it: «پرداخت تأیید شد» opens the invoice (sale,
+// customer and stock follow it as usual), then preparing, sent with a tracking code, delivered.
+const orderLine = l => [l.title, l.kind === 'single' ? 'لنگهٔ تک' : '', l.size ? `سایز ${faDigits(l.size)}` : '', l.qty > 1 ? `${faDigits(l.qty)} عدد` : ''].filter(Boolean).join('، ');
+function siteOrdersBox() {
+  const L = S.requests.filter(isOrder).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  if (!L.length) return '';
+  const open = L.filter(q => orderOpen(q, S.receipts)), done = L.filter(q => !orderOpen(q, S.receipts)).slice(0, 5);
+  const cell = q => { const st = orderStatus(q, S.receipts), todo = orderTodo(q, S.receipts);
+    return `<button class="cell" data-soview="${esc(q.id)}"><span class="c-main"><b>${esc(q.name)}، ${say(plain(q.total))} تومان</b>
+      <small>${say(`سفارش ${q.code}، ${reqWhen(q)}`)}${todo ? `، <b>${todo}</b>` : ''}</small></span><span class="st st-${todo ? 'request' : st === 'delivered' ? 'paid' : 'done'}">${ORDER_STATUS[st]}</span></button>`; };
+  let h = '';
+  if (open.length) h += `<div class="stitle">سفارش‌های سایت</div><div class="group enter">${open.map(cell).join('')}</div>`;
+  if (done.length) h += `<details class="explain more"><summary>سفارش‌های تمام‌شدهٔ سایت</summary><div class="group">${done.map(cell).join('')}</div></details>`;
+  return h;
+}
+function openSiteOrder(q) {
+  if (!q) return;
+  S.req = q.id; S.ord = null; S.cust = null; S.inv = null;
+  const st = orderStatus(q, S.receipts), R = receiptsOf(q, S.receipts), a = q.address || {};
+  const wa = q.phone ? q.phone.replace(/^0/, '98').replace(/^\+/, '') : '';
+  const T = q.stageAt || {};
+  const steps = [['await', 'ثبت شد', q.createdAt], ['review', 'فیش رسید', R.length ? R[R.length - 1].at : null], ['paid', 'پرداخت تأیید شد', T.paid], ['making', 'آماده‌سازی', T.making], ['shipped', 'ارسال شد', T.shipped], ['delivered', 'تحویل شد', T.delivered]];
+  const reached = k => !!steps.find(x => x[0] === k)[2];
+  const rc = r => `<div class="cell col rcpt"><span class="c-main"><b>${say(`${plain(r.amount)} تومان`)}</b><small>${say(`پیگیری ${r.ref}، ${timeFa(new Date(r.at).getTime())}`)}</small></span>
+      <span class="${receiptMatch(r, q) ? 'ok' : 'err'}">${receiptMatch(r, q) ? 'با جمع سفارش یکی است' : say(`با جمع سفارش (${plain(q.total)}) نمی‌خواند`)}</span>
+      ${r.image ? `<img class="rcpt-img" src="${r.image}" alt="عکس فیش">` : ''}</div>`;
+  const main = st === 'review' || st === 'await' || st === 'rejected' ? ['paid', 'پرداخت تأیید شد'] : st === 'paid' ? ['making', 'آماده‌سازی شروع شد'] : st === 'making' ? ['shipped', 'ارسال شد'] : st === 'shipped' ? ['delivered', 'تحویل شد'] : null;
+  openSheet(`<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button><span class="sec">${say(`سفارش ${q.code}، ${reqWhen(q)}`)}</span></div>
+    <h2 class="q">${ORDER_STATUS[st]}</h2>
+    <div class="steps-line">${steps.filter(x => x[0] !== 'review' || R.length).map(([k, n]) => `<span class="${reached(k) ? 'on' : ''}">${n}</span>`).join('')}</div>
+    <div class="group">${(q.items || []).map(l => { const p = S.products.find(x => x.id === l.productId), ph = p && p.photos && p.photos[0] && urls.get(p.photos[0]);
+      return `<div class="cell">${ph ? `<img class="rq-ph" src="${ph}" alt="">` : ''}<span class="c-main"><b>${esc(orderLine(l))}</b>${l.made ? '<small>ساخته یا آماده می‌شود</small>' : ''}</span><b>${say(plain(l.price * (l.qty || 1)))}</b></div>`; }).join('')}
+      <div class="cell"><span>ارسال، ${q.region === 'tehran' ? 'تهران' : 'شهرهای دیگر'}</span><b>${q.shipping ? say(plain(q.shipping)) : 'رایگان'}</b></div>
+      <div class="cell"><span>جمع</span><b>${say(`${plain(q.total)} تومان`)}</b></div></div>
+    <div class="stitle">فیش‌ها</div><div class="group">${R.length ? R.map(rc).join('') : '<div class="cell"><span class="sec">هنوز فیشی نرسیده؛ مشتری کارت شما را بعد از ثبت سفارش دیده است.</span></div>'}</div>
+    ${q.rejectedAt && st === 'rejected' ? `<p class="foot">فیش قبلی را تأیید نکردید؛ مشتری می‌تواند فیش تازه بفرستد.</p>` : ''}
+    <div class="stitle">گیرنده</div><div class="group"><div class="cell"><span>نام</span><b>${esc(a.recipient || q.name)}</b></div>
+      <div class="cell"><span>تلفن</span><b class="ltr">${faDigits(a.phone || q.phone || '')}</b></div>
+      <div class="cell col"><span class="c-main"><b>${esc(a.city || '')}، ${esc(a.address || '')}</b><small>${say(`کد پستی ${a.postal || ''}`)}</small></span></div>
+      ${q.note ? `<div class="cell col"><p class="rq-msg">${esc(q.note)}</p></div>` : ''}</div>
+    <div class="chips quick">${q.phone ? `<a class="chip" href="tel:${esc(q.phone)}">تماس</a><a class="chip" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">واتس‌اپ</a>` : ''}<button class="chip" data-so="copyaddr">کپی نشانی</button></div>
+    ${st === 'making' ? `<div class="group"><label class="cell"><span>کد رهگیری پست</span><input class="bare ltr" data-sotrack="1" value="${esc(S.soTrack ?? q.tracking ?? '')}" placeholder="اختیاری" dir="ltr"></label></div>` : q.tracking ? `<div class="group"><div class="cell"><span>کد رهگیری</span><b class="ltr">${esc(q.tracking)}</b></div></div>` : ''}
+    ${S.reqMore ? `<div class="group more-menu">${st === 'review' ? '<button class="cell danger" data-so="reject"><span>فیش تأیید نشد</span></button>' : ''}${!['delivered', 'cancelled'].includes(st) ? '<button class="cell danger" data-so="cancel"><span>لغو سفارش</span></button>' : ''}<button class="cell" data-rstatus="archived"><span>بایگانی</span></button></div>` : ''}
+    <p class="foot">${st === 'review' ? 'مبلغ و شمارهٔ پیگیری را با پیامک یا اپ بانک مقایسه کنید. «پرداخت تأیید شد» فاکتور را با همین اثرها باز می‌کند؛ با ذخیرهٔ آن فروش ثبت می‌شود.' : st === 'await' ? 'مشتری هنوز فیش نفرستاده. اگر پول را جای دیگری گرفتید، همان «پرداخت تأیید شد» را بزنید.' : 'مشتری همین وضعیت را در حساب خودش در سایت می‌بیند.'}</p>
+    <div class="ed-foot"><button class="btn ghost more" data-rmore>${S.reqMore ? 'بستن' : 'بیشتر'}</button>${main ? `<button class="btn" data-so="${main[0]}">${main[1]}</button>` : ''}</div>`);
+}
+async function siteOrderAct(act) {
+  const q = S.requests.find(x => x.id === S.req); if (!q) return;
+  if (act === 'copyaddr') { const a = q.address || {}; try { await navigator.clipboard.writeText(`${a.recipient}\n${a.phone}\n${a.city}، ${a.address}\nکد پستی ${a.postal}`); island('نشانی کپی شد'); } catch { island('کپی نشد'); } return; }
+  if (act === 'paid') {
+    // The invoice editor opens with the order's pieces, prices and shipping; Servin checks and saves.
+    openInvoice(null, null, { id: null, name: q.name, phone: q.phone || '' }); S.inv.fromReq = q.id;
+    const d = S.inv.d;
+    d.items = (q.items || []).map(l => { const p = S.products.find(x => x.id === l.productId); const base = p ? itemOf(p) : { productId: null, title: l.title, detail: '', price: l.price, listPrice: l.price };
+      return { ...base, price: l.price, listPrice: l.price, qty: l.qty || 1, title: orderLine({ ...l, qty: 1 }), detail: base.detail }; });
+    d.shipping = q.shipping || null; d.paid = q.total; d.note = `سفارش ${q.code} از سایت`;
+    return drawInvoice();
+  }
+  const now = new Date().toISOString(), undo = await snap({ requests: [q.id] });
+  if (act === 'reject') { Object.assign(q, { rejectedAt: now, rejectNote: 'فیش با سفارش نمی‌خواند؛ لطفاً فیش درست را بفرستید یا پیام بدهید.' }); }
+  else if (act === 'cancel') { q.stage = 'cancelled'; q.stageAt = { ...(q.stageAt || {}), cancelled: now }; q.status = q.status === 'new' ? 'answered' : q.status; }
+  else if (['making', 'shipped', 'delivered'].includes(act)) {
+    q.stage = act; q.stageAt = { ...(q.stageAt || {}), [act]: now };
+    if (act === 'shipped' && S.soTrack != null) q.tracking = S.soTrack.trim() || null;
+  } else return;
+  S.soTrack = null;
+  await putRequest(q);
+  logEvent(`سفارش سایت ${faDigits(q.code)} از ${q.name}: ${act === 'reject' ? 'فیش تأیید نشد' : ORDER_STATUS[q.stage]}`);
+  S.reqMore = false; openSiteOrder(q); render();
+  offerUndo(act === 'reject' ? 'به مشتری گفته می‌شود فیش را دوباره بفرستد' : ORDER_STATUS[q.stage], async () => { await undo(); await load(); render(); const x = S.requests.find(y => y.id === q.id); if (x && S.req === q.id) openSiteOrder(x); });
+}
+
 function summary(d, r) {
   const cat = catOf(d.cat), lv = levelOf(d.level), mt = matOf(d.material);
   const ph = d.photos[0] && urls.get(d.photos[0]);
@@ -1502,8 +1604,16 @@ function bind() {
     if ('cnew' in ds) return openCustomer(null);
     if (ds.oview) return openOrder(S.orders.find(o => o.id === ds.oview));
     if (ds.rview) { S.reqMore = false; return openRequest(S.requests.find(q => q.id === ds.rview)); }
+    if (ds.soview) { S.reqMore = false; return openSiteOrder(S.requests.find(q => q.id === ds.soview)); }
+    if (S.req && ds.so && !S.ord && !S.inv && !S.ed) return siteOrderAct(ds.so);
+    if ('payopen' in ds) {
+      const sh = S.settings.shop ||= {}, miss = payMissing(sh);
+      if (!sh.open && miss.length) return island('اول این‌ها را وارد کنید: ' + miss.join('، '));
+      sh.open = !sh.open; await saveSettings(); render(); logEvent(sh.open ? 'پرداخت در سایت را باز کرد' : 'پرداخت در سایت را بست');
+      return island(sh.open ? 'پرداخت در سایت باز شد' : 'پرداخت در سایت بسته شد');
+    }
     if (S.req && !S.ord && !S.inv && !S.ed) {
-      if ('rmore' in ds) { S.reqMore = !S.reqMore; return openRequest(S.requests.find(q => q.id === S.req)); }
+      if ('rmore' in ds) { S.reqMore = !S.reqMore; const rq = S.requests.find(q => q.id === S.req); return isOrder(rq) ? openSiteOrder(rq) : openRequest(rq); }
       if (ds.rmain) return requestMain(ds.rmain);
       if (ds.rstatus) { const id = S.req, undo = await snap({ requests: [id] }); await markRequest(id, ds.rstatus); S.req = null; closeSheet(); render(); return offerUndo(ds.rstatus === 'spam' ? 'به هرزنامه رفت' : 'بایگانی شد', undo); }
     }
@@ -1611,6 +1721,14 @@ function bind() {
       if (el.dataset.colname) c.name = el.value.slice(0, 40); else c.desc = el.value.slice(0, 300);
       clearTimeout(pendingSetting.c); pendingSetting.c = setTimeout(saveSettings, 700); return;
     }
+    if (el.dataset.paytext) {
+      const sh = S.settings.shop ||= {}, k = el.dataset.paytext;
+      sh[k] = k === 'card' ? cleanCard(el.value) : k === 'sheba' ? cleanSheba(el.value) : el.value.slice(0, 60);
+      const hint = $(`[data-payhint="${k}"]`); if (hint) hint.innerHTML = payHint(k, sh[k]);
+      if (sh.open && payMissing(sh).length) sh.open = false;
+      clearTimeout(pendingSetting.p); pendingSetting.p = setTimeout(saveSettings, 700); return;
+    }
+    if (el.dataset.sotrack && S.req) { S.soTrack = el.value.slice(0, 40); return; }
     if (el.dataset.brand) { (S.settings.brand ||= {})[el.dataset.brand] = el.value; clearTimeout(pendingSetting.b); pendingSetting.b = setTimeout(saveSettings, 600); return; }
     if (S.cust && el.dataset.ctext) { S.cust.d[el.dataset.ctext] = el.value; return; }
     if (S.exp && (el.dataset.xnum || el.dataset.xtext)) {
@@ -1648,7 +1766,7 @@ function bind() {
     const key = el.dataset.num, v = parseNum(el.value);
     if (!el.dataset.dec && v != null) el.value = fmt(v);
     else if (el.dataset.dec) el.value = faDigits(el.value).replace('.', '٫');
-    if (key.startsWith('price:') || key.startsWith('factor:') || key.startsWith('hlevel:') || key.startsWith('prep:') || ['markup', 'cast', 'hourly'].includes(key)) return pendingSetting(key, v);
+    if (key.startsWith('price:') || key.startsWith('factor:') || key.startsWith('hlevel:') || key.startsWith('prep:') || key.startsWith('ship:') || ['markup', 'cast', 'hourly'].includes(key)) return pendingSetting(key, v);
     if (!S.ed) return;
     S.ed.d[key] = v;
     const r = price(S.ed.d, ES()), box = $('.ed-price');
@@ -1700,6 +1818,7 @@ function pendingSetting(key, v) {
   else if (kind === 'hourly') S.settings.teamHourly = v;
   else if (kind === 'hlevel') (S.settings.hoursByLevel ||= {})[a] = v;
   else if (kind === 'prep') (S.settings.prep ||= { ...DEFAULT_PREP })[a] = v;
+  else if (kind === 'ship') { const sh = S.settings.shop ||= {}; sh[{ tehran: 'shipTehran', other: 'shipOther', free: 'freeOver' }[a]] = v; if (sh.open && payMissing(sh).length) sh.open = false; }
   else if (kind === 'price') { S.settings.prices[a] = v; S.settings.pricesAt[a] = v == null ? null : Date.now(); }
   else S.settings.factors[a][b] = v;
   if (S.ed) { const r = price(S.ed.d, S.settings), box = $('.ed-price'); if (box) { box.classList.toggle('ok', r.complete); box.querySelector('b').innerHTML = priceTag(r); } }

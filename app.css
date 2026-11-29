@@ -430,3 +430,15 @@ a.chip { text-decoration: none; color: inherit; }
 .cell.coll .seg { margin: 0; align-self: flex-start; }
 .seg button.danger { color: var(--r); }
 select.bare { border: 0; background: none; font: inherit; color: var(--ink); text-align: end; max-width: 55%; }
+
+/* site orders (decision 34) */
+.steps-line { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 4px 14px; }
+.steps-line span { font-size: 12px; padding: 3px 10px; border-radius: 99px; color: var(--ter); background: var(--fill); }
+.steps-line span.on { color: var(--g); background: color-mix(in srgb, var(--g) 14%, transparent); font-weight: 600; }
+.rcpt { align-items: stretch; gap: 6px; }
+.rcpt .ok { color: var(--g); font-size: 13px; }
+.rcpt .err { color: var(--r); font-size: 13px; }
+.rcpt-img { width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px; background: var(--fill); }
+.cell.col.pay > span:first-child { flex: none; }
+.cell.col.pay input.bare.txt { flex: none; width: 100%; padding: 4px 0; }
+.cell.col.pay input.ltr { direction: ltr; text-align: left; }

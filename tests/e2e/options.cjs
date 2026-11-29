@@ -13,7 +13,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
     pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => m.type() === 'error' && errors.push(m.text()));
     await pg.goto('http://localhost:8771/'); await pg.waitForTimeout(400);
     await pg.evaluate(async () => {
-      const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 7); q.onsuccess = () => r(q.result); });
+      const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => r(q.result); });
       const put = (s, o, k) => new Promise(r => { const t = db.transaction(s, 'readwrite'); k ? t.objectStore(s).put(o, k) : t.objectStore(s).put(o); t.oncomplete = r; });
       for (const [id, col] of [['ph1', '#8a8f8b'], ['ph2', '#b7975b']]) {
         const c = document.createElement('canvas'); c.width = c.height = 300; const g = c.getContext('2d'); g.fillStyle = col; g.fillRect(0, 0, 300, 300);
@@ -30,7 +30,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
     await pg.click('[data-colnew]'); await pg.waitForTimeout(500);
     ok(await pg.locator('[data-colname]').inputValue() === 'آشنا', `${scheme}: collection «آشنا» made`);
     await pg.fill('[data-coldesc]', 'نقره‌هایی که آشنا به نظر می‌رسند.'); await pg.click('[data-colstatus][data-val="soon"]'); await pg.waitForTimeout(900);
-    const st = await pg.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 7); q.onsuccess = () => r(q.result); });
+    const st = await pg.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => r(q.result); });
       return new Promise(r => { const q = db.transaction('kv').objectStore('kv').get('settings'); q.onsuccess = () => r(q.result); }); });
     ok(st.collections.length === 1 && st.collections[0].status === 'soon' && st.collections[0].desc.includes('آشنا'), `${scheme}: collection text and «soon» saved`);
     await pg.locator('.coll').scrollIntoViewIfNeeded(); await pg.screenshot({ path: `${OUT}options-settings-${scheme}.png` });
@@ -50,7 +50,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
     ok((await pg.locator('.ph .mk.on').count()) === 1, `${scheme}: one main photo marked`);
     await pg.click('.ed-foot [data-step="4"]').catch(() => {}); await pg.waitForTimeout(300);
     await pg.click('[data-save]'); await pg.waitForTimeout(700);
-    const p = await pg.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 7); q.onsuccess = () => r(q.result); });
+    const p = await pg.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => r(q.result); });
       return new Promise(r => { const q = db.transaction('products').objectStore('products').get('e1'); q.onsuccess = () => r(q.result); }); });
     ok(p.collection === st.collections[0].id && p.single === 6050000 && JSON.stringify(p.sizes) === '[{"v":"1","ready":true},{"v":"2","ready":false}]' && p.photos[0] === 'ph2',
       `${scheme}: saved — collection, single 6,050,000, sizes 1 ready / 2 made, ph2 first`);

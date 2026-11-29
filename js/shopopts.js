@@ -53,3 +53,33 @@ export function siteExtras(st) {
     prep,
   };
 }
+
+// ---------- paying on the site (decision 34): card-to-card, two shipping rates ----------
+const digits = s => latin(s).replace(/\D/g, '');
+// Iranian bank card: 16 digits with a valid check digit (Luhn).
+export function cardOk(v) {
+  const d = digits(v); if (!/^\d{16}$/.test(d)) return false;
+  let sum = 0;
+  for (let i = 0; i < 16; i++) { let x = +d[i]; if (i % 2 === 0) { x *= 2; if (x > 9) x -= 9; } sum += x; }
+  return sum % 10 === 0;
+}
+// Sheba: IR + 24 digits, ISO 13616 check (mod 97 = 1).
+export function shebaOk(v) {
+  const s = 'IR' + digits(String(v || '').replace(/^\s*IR/i, ''));
+  if (!/^IR\d{24}$/.test(s)) return false;
+  const moved = s.slice(4) + '1827' + s.slice(2, 4);   // I=18, R=27
+  let r = 0; for (const ch of moved) r = (r * 10 + +ch) % 97;
+  return r === 1;
+}
+export const cleanCard = v => digits(v).slice(0, 16);
+export const cleanSheba = v => { const d = digits(String(v || '').replace(/^\s*IR/i, '')).slice(0, 24); return d ? 'IR' + d : ''; };
+export const cardText = v => cleanCard(v).replace(/(\d{4})(?=\d)/g, '$1-');
+// What is still missing before the site may take payments (same rule as the server's shop_open).
+export function payMissing(shop = {}) {
+  const out = [];
+  if (!cardOk(shop.card)) out.push('شمارهٔ کارت درست');
+  if (String(shop.holder || '').trim().length < 2) out.push('نام صاحب حساب');
+  if (!(shop.shipTehran >= 0) || shop.shipTehran == null) out.push('هزینهٔ ارسال تهران');
+  if (!(shop.shipOther >= 0) || shop.shipOther == null) out.push('هزینهٔ ارسال شهرهای دیگر');
+  return out;
+}

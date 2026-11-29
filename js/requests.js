@@ -2,8 +2,30 @@
 // an invoice or an answer. Nothing happens to money or prices by itself.
 export const REQ_TYPE = { custom: 'سفارش اختصاصی', buy: 'خرید', question: 'سؤال' };
 export const REQ_STATUS = { new: 'تازه', order: 'سفارش شد', invoice: 'فاکتور شد', answered: 'جواب داده شد', archived: 'بایگانی', spam: 'هرزنامه' };
-export const isNew = q => (q.status || 'new') === 'new';
+export const isNew = q => q.type !== 'order' && (q.status || 'new') === 'new';   // site orders have their own list
 // Newest first; spam never shows.
-export const inbox = list => list.filter(q => q.status !== 'spam').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+export const inbox = list => list.filter(q => q.status !== 'spam' && q.type !== 'order').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 // What the request's main button does: a custom order becomes an order, a purchase an invoice, a question an answer.
 export const nextAct = q => (q.type === 'custom' ? 'order' : q.type === 'buy' ? 'invoice' : 'answered');
+
+// ---------- orders from the site's cart (decision 34) ----------
+// The server writes the order once; the app moves its stage. Receipts are separate records from the server.
+export const isOrder = q => q && q.type === 'order';
+export const ORDER_STATUS = { await: 'منتظر پرداخت', review: 'فیش رسید', rejected: 'فیش تأیید نشد', paid: 'پرداخت تأیید شد', making: 'در حال آماده‌سازی', shipped: 'ارسال شد', delivered: 'تحویل شد', cancelled: 'لغو شد' };
+export const receiptsOf = (q, receipts) => receipts.filter(r => r.orderId === q.id).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+// Same rule as the server's shop_view.
+export function orderStatus(q, receipts = []) {
+  if (['paid', 'making', 'shipped', 'delivered', 'cancelled'].includes(q.stage)) return q.stage;
+  const last = receiptsOf(q, receipts).pop();
+  if (last && String(last.at) > String(q.rejectedAt || '')) return 'review';
+  return q.rejectedAt ? 'rejected' : 'await';
+}
+// Open = still needs something (payment, making, sending); archived and spam are closed.
+export const orderOpen = (q, receipts) => !['delivered', 'cancelled'].includes(orderStatus(q, receipts)) && !['archived', 'spam'].includes(q.status);
+// What Servin must do now (null = waiting for the customer).
+export function orderTodo(q, receipts) {
+  const s = orderStatus(q, receipts);
+  return { review: 'فیش را بررسی کنید', paid: 'آماده‌سازی را شروع کنید', making: 'بفرستید و کد رهگیری بگذارید' }[s] || null;
+}
+// Receipt vs order: the amount should equal the order's total.
+export const receiptMatch = (r, q) => Math.round(+r.amount) === Math.round(+q.total);

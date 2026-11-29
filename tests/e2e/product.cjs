@@ -11,7 +11,7 @@ require('fs').mkdirSync(OUT, { recursive: true });
     pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => m.type() === 'error' && errors.push(m.text()));
     await pg.goto('http://localhost:8771/'); await pg.waitForTimeout(400);
     await pg.evaluate(async () => {
-      const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 7); q.onsuccess = () => r(q.result); });
+      const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => r(q.result); });
       const put = (s, o, k) => new Promise(r => { const t = db.transaction(s, 'readwrite'); k ? t.objectStore(s).put(o, k) : t.objectStore(s).put(o); t.oncomplete = r; });
       const c = document.createElement('canvas'); c.width = c.height = 600; const g = c.getContext('2d');
       const gr = g.createRadialGradient(300, 260, 30, 300, 300, 420); gr.addColorStop(0, '#8a8f8b'); gr.addColorStop(1, '#2b2e2c'); g.fillStyle = gr; g.fillRect(0, 0, 600, 600);

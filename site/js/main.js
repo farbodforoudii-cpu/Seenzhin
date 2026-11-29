@@ -1,5 +1,6 @@
 // Seenzhin website: router, pages and events. Rules live in catalog.js (tested in Node).
 import { sendRequest, sendSignal, callShop } from './send.js';
+import { cartAdd, cartSet, cartRemove, cartCount, cartLines, cartTotals, suggestion, checkAddress, orderPayload, checkReceipt, REGIONS, STATUS, stepsOf, cardGroups, orderError } from './cart.js';
 import { MONTHS, accountError, checkAccount, cleanPhone, birthOf, birthParts, forgotMessage } from './account.js';
 import {
   normalize, catalogOk, pageFile, filterItems, categoriesOf, related, specs, orderMessage, customRequest, productRequest, ASK_TYPES, extrasOf, prepText, choiceOf, mixable, mixTotal, mixMessage, waLink, igLink, tgLink,
@@ -7,7 +8,7 @@ import {
   CUSTOM_KINDS, CUSTOM_METALS, CUSTOM_BUDGETS,
 } from './catalog.js';
 
-const S = { items: [], site: {}, loaded: false, failed: false, saved: new Set(), form: {}, preview: '', ask: {}, acct: { tab: 'login', f: {}, errors: {} }, choice: {}, collections: [], prep: { min: 10, max: 14 }, mix: { slot: 'a' } };
+const S = { items: [], site: {}, loaded: false, failed: false, saved: new Set(), form: {}, preview: '', ask: {}, acct: { tab: 'login', f: {}, errors: {} }, choice: {}, collections: [], prep: { min: 10, max: 14 }, mix: { slot: 'a' }, cart: [], terms: { open: false }, orders: null, co: { f: {}, errors: {} }, rc: {} };
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $('#app');
 
@@ -18,6 +19,8 @@ const store = {
 };
 S.saved = new Set(store.get('saved', []));
 S.form = store.get('custom', {});
+S.cart = store.get('cart', []);
+const saveCart = () => store.set('cart', S.cart);
 
 // Demand signal (decision 28): views, saves and questions per product reach the app's analysis.
 // Each visitor counts once per product, kind and day; nothing about the visitor is sent. Custom orders are not
@@ -51,6 +54,7 @@ async function load() {
     if (!S.preview) { S.items = normalize(cat); Object.assign(S, extrasOf(cat)); }
     S.site = site || {};
     loadAccount();
+    loadTerms();
   } catch (e) {
     S.failed = true;
   }
@@ -157,10 +161,13 @@ function product(id) {
   const wa = waLink(S.site.whatsapp, msg);
   // One main action, named for what it does; on phones it sits in a bar with the price (always in reach).
   // A size must be chosen first: the button then points to the sizes instead of sending a message without one.
-  const main = wa && ch.needSize ? `<button class="btn primary" data-needsize>${icon('chat')}<span>سفارش در واتس‌اپ</span></button>`
+  const shopOpen = S.terms.open && ch.price;
+  const main = shopOpen ? `<button class="btn primary" ${ch.needSize ? 'data-needsize' : `data-addcart="${esc(p.id)}"`}>${icon('bag')}<span>افزودن به سبد</span></button>`
+    : wa && ch.needSize ? `<button class="btn primary" data-needsize>${icon('chat')}<span>سفارش در واتس‌اپ</span></button>`
     : wa ? `<a class="btn primary" href="${wa}" target="_blank" rel="noopener" data-signal="ask">${icon('chat')}<span>سفارش در واتس‌اپ</span></a>`
     : S.site.instagram ? `<button class="btn primary" data-dm="${esc(msg)}">${icon('insta')}<span>سفارش در اینستاگرام</span></button>` : '';
-  const second = wa && S.site.instagram ? `<button class="btn" data-dm="${esc(msg)}">${icon('insta')}<span>پیام در اینستاگرام</span></button>` : '';
+  const second = shopOpen && wa ? `<a class="btn" href="${wa}" target="_blank" rel="noopener" data-signal="ask">${icon('chat')}<span>پرسش در واتس‌اپ</span></a>`
+    : wa && S.site.instagram ? `<button class="btn" data-dm="${esc(msg)}">${icon('insta')}<span>پیام در اینستاگرام</span></button>` : '';
   return `${crumbs([['خانه', '#/'], [p.category || 'آثار', shopHash({ cat: p.category ? (categoriesOf(S.items).find(c => c.name === p.category) || {}).slug : '' })], [p.title]])}
     <div class="pdp">
       <div class="gallery" data-gallery>
@@ -243,7 +250,7 @@ function mix(q) {
     ${same ? `<p class="prep">هر دو لنگه یکی است؛ <a class="link" href="#/p/${encodeURIComponent(a.id)}">جفت همین را ببینید</a>.</p>` : ''}
     ${both ? `<div class="mix-total"><span>جمع</span><b class="price">${toman(mixTotal(a, b))}</b></div>
       ${[a, b].some(p => p.availability === 'made-to-order') ? `<p class="prep">${prepText(S.prep)}؛ پیش از پرداخت هماهنگ می‌شود.</p>` : ''}
-      <div class="done mix-send">${contactButtons(msg)}</div>` : ''}
+      ${S.terms.open ? `<div class="actions"><button class="btn primary" data-addmix="${esc(a.id)}|${esc(b.id)}">${icon('bag')}<span>افزودن هر دو به سبد</span></button></div>` : `<div class="done mix-send">${contactButtons(msg)}</div>`}` : ''}
     <h2 class="section-title">انتخاب برای ${slot === 'a' ? 'گوش راست' : 'گوش چپ'}</h2>
     <div class="mix-list">${list.map(p => `<button class="mix-item ${(slot === 'a' ? a : b) && (slot === 'a' ? a : b).id === p.id ? 'on' : ''}" data-mixpick="${esc(p.id)}">${photo(p, 0, 'mix-img', true)}<span><b>${esc(p.title)}</b><small>${shortPrice(p.single)}</small></span></button>`).join('')}</div>`;
 }
@@ -374,7 +381,7 @@ function account() {
     ${a.pw && !a.edit ? `<form class="form acct-form" data-acct="password" novalidate>
         ${pass('old', 'رمز فعلی', 'current-password')}${pass('password', 'رمز تازه <span class="muted">(دست‌کم ۸ حرف)</span>', 'new-password')}${general}
         <button class="btn primary" type="submit" ${busy}>عوض کردن رمز</button></form>` : ''}
-    <section class="section"><h2 class="section-title">سفارش‌های شما</h2>${empty('هنوز سفارشی ثبت نکرده‌اید.', `<a class="btn" href="#/shop">دیدن آثار</a>`)}</section>
+    <section class="section"><h2 class="section-title">سفارش‌های شما</h2>${ordersList()}</section>
     <button class="btn ghost signout" data-signout>خروج از حساب</button>
   </div>`;
 }
@@ -395,12 +402,12 @@ async function accountSubmit(kind, form) {
     if (res.error === 'signed out') signOutHere();
     const { field, text } = accountError(res.error); a.errors = { [field || '_']: text }; render(); focusError(); return;
   }
-  if (kind === 'login' || kind === 'signup') { a.token = res.data.token; a.me = res.data.me; store.set('token', a.token); a.f = {}; toast(kind === 'signup' ? 'حساب ساخته شد؛ خوش آمدید' : 'خوش آمدید'); }
+  if (kind === 'login' || kind === 'signup') { a.token = res.data.token; a.me = res.data.me; store.set('token', a.token); a.f = {}; toast(kind === 'signup' ? 'حساب ساخته شد؛ خوش آمدید' : 'خوش آمدید'); S.orders = null; if (a.back) { const b = a.back; a.back = ''; location.hash = b; return; } }
   else if (kind === 'profile') { a.me = res.data; a.edit = false; a.f = {}; toast('اطلاعات ذخیره شد'); }
   else { a.pw = false; toast('رمز عوض شد'); }
   render(); window.scrollTo(0, 0);
 }
-function signOutHere() { const a = S.acct; a.token = ''; a.me = null; a.edit = a.pw = false; store.set('token', ''); }
+function signOutHere() { const a = S.acct; a.token = ''; a.me = null; S.orders = null; a.edit = a.pw = false; store.set('token', ''); }
 function focusError() { const el = $('.acct [aria-invalid="true"], .acct .err'); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (el.focus && el.matches('input,select')) el.focus({ preventScroll: true }); } }
 // On load: is the saved session still valid?
 async function loadAccount() {
@@ -408,8 +415,189 @@ async function loadAccount() {
   if (!a.token) return;
   const res = await callShop(S.site.shop, 'shop_me', { p_token: a.token });
   if (res.data) a.me = res.data; else if (res.error === 'signed out') signOutHere(); else a.offline = true;
-  if (route().page === 'account') render();
+  if (['account', 'checkout', 'order'].includes(route().page)) render();
 }
+
+// ---------- cart, checkout, order (decision 34) ----------
+// The cart stays on this device. Paying: card-to-card, then a photo of the receipt; Servin confirms in the app.
+async function loadTerms() {
+  const res = await callShop(S.site.shop, 'shop_terms', {});
+  if (res.data && typeof res.data === 'object') { S.terms = res.data; render(); }
+}
+async function loadOrders(force) {
+  if (!S.acct.token || (S.orders && !force) || loadOrders.busy) return;
+  loadOrders.busy = true;
+  const res = await callShop(S.site.shop, 'shop_orders', { p_token: S.acct.token });
+  loadOrders.busy = false;
+  if (res.data) S.orders = res.data; else if (res.error === 'signed out') signOutHere(); else S.orders = S.orders || [];
+  render();
+}
+const lineLabel = l => [l.ch && l.ch.label, l.ch && l.ch.made ? 'ساخته یا آماده می‌شود' : ''].filter(Boolean).join('، ');
+function cartPage() {
+  const lines = cartLines(S.cart, S.items), ok = lines.filter(l => !l.gone);
+  const head = crumbs([['خانه', '#/'], ['سبد خرید']]);
+  if (!lines.length) return `${head}${empty('سبد خالی است.', `<a class="btn" href="#/shop">دیدن آثار</a>`)}`;
+  const t = cartTotals(lines, S.terms, null), sug = suggestion(S.items, lines);
+  const row = l => `<div class="cart-row ${l.gone ? 'gone' : ''}">
+      <a href="#/p/${encodeURIComponent(l.item.id)}" class="cart-ph">${l.p ? photo(l.p, 0, 'cart-img', true) : `<span class="cart-img nophoto">${mark()}</span>`}</a>
+      <div class="cart-txt"><b>${esc(l.p ? l.p.title : 'اثر')}</b>${l.gone ? '<small class="err">دیگر روی سایت نیست یا قیمتش تغییر کرده؛ بردارید.</small>' : `<small>${esc(lineLabel(l))}</small><span class="price">${toman(l.line)}</span>`}</div>
+      <div class="cart-qty">${l.gone ? '' : `<button class="pill" data-cqty="${esc(l.key)}" data-d="-1" aria-label="یکی کمتر" ${l.qty <= 1 ? 'disabled' : ''}>−</button><b>${faDigits(l.qty)}</b><button class="pill" data-cqty="${esc(l.key)}" data-d="1" aria-label="یکی بیشتر" ${l.qty >= 3 ? 'disabled' : ''}>+</button>`}
+        <button class="link danger" data-cdel="${esc(l.key)}">حذف</button></div></div>`;
+  const msg = ['سلام، می‌خواهم این‌ها را بخرم:', ...ok.map(l => `• ${l.p.title}${l.ch.label ? '، ' + l.ch.label : ''}${l.qty > 1 ? ' × ' + l.qty : ''} (کد ${l.p.id})`)].join('\n');
+  return `${head}<h1>سبد خرید</h1>
+    <div class="cart">${lines.map(row).join('')}</div>
+    <div class="sum"><div><span>جمع اثرها</span><b>${toman(t.subtotal)}</b></div>
+      <p class="muted">هزینهٔ ارسال در قدم بعد، با انتخاب شهر، اضافه می‌شود.${t.freeLeft ? ` با ${toman(t.freeLeft)} خرید بیشتر، ارسال رایگان می‌شود.` : ''}</p>
+      ${t.made ? `<p class="prep">${prepText(S.prep)} برای اثرهایی که ساخته یا آماده می‌شوند؛ زمان دقیق پس از پرداخت هماهنگ می‌شود.</p>` : ''}</div>
+    ${sug ? `<aside class="suggest"><a href="#/p/${encodeURIComponent(sug.id)}">${photo(sug, 0, 'sug-img', true)}</a><div><small>کنار این سفارش</small><b>${esc(sug.title)}</b><span class="price">${shortPrice(sug.price)}</span>
+      <small class="muted">اثری آماده و کوچک‌تر از سبد شما</small></div><button class="btn" data-addcart="${esc(sug.id)}">${icon('bag')}<span>افزودن</span></button></aside>` : ''}
+    ${S.terms.open ? `<div class="submitbar"><a class="btn primary wide ${ok.length ? '' : 'disabled'}" href="#/checkout" ${ok.length ? '' : 'aria-disabled="true"'}>ادامه: نشانی و پرداخت</a></div>`
+      : `<div class="done"><h2>خرید در سایت فعلاً بسته است</h2><p>همین فهرست را بفرستید تا سین ژین هماهنگ کند.</p>${contactButtons(msg)}</div>`}`;
+}
+function checkout() {
+  const head = crumbs([['خانه', '#/'], ['سبد خرید', '#/cart'], ['نشانی و پرداخت']]);
+  const lines = cartLines(S.cart, S.items), ok = lines.filter(l => !l.gone);
+  if (!ok.length) return `${head}${empty('سبد خالی است.', `<a class="btn" href="#/shop">دیدن آثار</a>`)}`;
+  if (!S.terms.open) return `${head}${empty('خرید در سایت فعلاً بسته است.', `<a class="btn" href="#/cart">برگشت به سبد</a>`)}`;
+  const a = S.acct;
+  if (a.token && !a.me) return `${head}<div class="loading" aria-busy="true">${mark()}</div>`;
+  if (!a.me) return `${head}<div class="empty">${mark()}<h1>اول وارد شوید</h1><p>برای ثبت سفارش و دیدن وضعیت آن، وارد حساب شوید یا در یک دقیقه حساب بسازید. سبد شما می‌ماند.</p>
+    <div class="actions"><a class="btn primary" href="#/account" data-goacct="login">ورود</a><a class="btn" href="#/account" data-goacct="signup">ساخت حساب</a></div></div>`;
+  const c = S.co, saved = store.get('addr', {}), f = { region: '', recipient: a.me.name, phone: a.me.phone, city: '', ...saved, ...c.f }, e = c.errors || {};
+  if (f.region === 'tehran' && !f.city) f.city = 'تهران';
+  const t = cartTotals(lines, S.terms, f.region);
+  const err = k => e[k] ? `<p class="err" id="co-${k}">${esc(e[k])}</p>` : '';
+  const inv = k => e[k] ? `aria-invalid="true" aria-describedby="co-${k}"` : '';
+  const ship = S.terms.ship || {};
+  return `${head}<h1>نشانی و پرداخت</h1>
+    <form class="form co-form" data-checkout novalidate>
+      <fieldset><legend>ارسال به</legend><div class="radios" role="radiogroup">${Object.entries(REGIONS).map(([k, n]) => `<label class="radio"><input type="radio" name="region" value="${k}" ${f.region === k ? 'checked' : ''} ${inv('region')}><span>${n}<small>${ship[k === 'tehran' ? 'tehran' : 'other'] ? shortPrice(ship[k === 'tehran' ? 'tehran' : 'other']) : 'رایگان'}</small></span></label>`).join('')}</div>${err('region')}</fieldset>
+      <div class="row">
+        <label class="field"><span>نام گیرنده</span><input name="recipient" autocomplete="name" value="${esc(f.recipient || '')}" ${inv('recipient')}>${err('recipient')}</label>
+        <label class="field"><span>موبایل گیرنده</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" value="${esc(f.phone || '')}" ${inv('phone')}>${err('phone')}</label>
+      </div>
+      <div class="row">
+        <label class="field"><span>شهر</span><input name="city" autocomplete="address-level2" value="${esc(f.city || '')}" ${inv('city')}>${err('city')}</label>
+        <label class="field"><span>کد پستی</span><input name="postal" inputmode="numeric" autocomplete="postal-code" dir="ltr" value="${esc(f.postal || '')}" placeholder="۱۰ رقم" ${inv('postal')}>${err('postal')}</label>
+      </div>
+      <label class="field"><span>نشانی کامل</span><textarea name="address" rows="2" autocomplete="street-address" placeholder="خیابان، کوچه، پلاک، واحد" ${inv('address')}>${esc(f.address || '')}</textarea>${err('address')}</label>
+      <label class="field"><span>توضیح برای سین ژین <span class="muted">(اختیاری)</span></span><textarea name="note" rows="2" placeholder="مثلاً: برای هدیه است" ${inv('note')}>${esc(f.note || '')}</textarea>${err('note')}</label>
+      <div class="sum" aria-live="polite">${ok.map(l => `<div><span>${esc(l.p.title)}${l.ch.label ? `<small>${esc(l.ch.label)}</small>` : ''}${l.qty > 1 ? ` × ${faDigits(l.qty)}` : ''}</span><b>${toman(l.line)}</b></div>`).join('')}
+        <div><span>ارسال${f.region ? '، ' + REGIONS[f.region] : ''}</span><b>${t.shipping == null ? 'با انتخاب شهر' : t.shipping ? toman(t.shipping) : 'رایگان'}</b></div>
+        <div class="total"><span>جمع پرداخت</span><b>${toman(t.total)}</b></div>
+        ${t.made ? `<p class="prep">${prepText(S.prep)} برای اثرهای سفارشی یا سایزهای آماده‌نشده؛ پیش از پرداخت این را می‌دانید.</p>` : ''}
+        <p class="muted">بعد از ثبت، شمارهٔ کارت سین ژین را می‌بینید؛ مبلغ را کارت‌به‌کارت کنید و عکس فیش را بفرستید.</p></div>
+      ${e._ ? `<p class="err" role="alert">${esc(e._)}</p>` : ''}
+      <div class="submitbar"><button class="btn primary wide" type="submit" ${c.busy ? 'disabled aria-busy="true"' : ''}>${c.busy ? 'در حال ثبت…' : 'ثبت سفارش'}</button></div>
+    </form>`;
+}
+async function checkoutSubmit(form) {
+  const c = S.co, d = Object.fromEntries(new FormData(form));
+  c.f = d;
+  const lines = cartLines(S.cart, S.items), errors = checkAddress(d);
+  if (Object.keys(errors).length) { c.errors = errors; render(); focusFirst('.co-form'); return; }
+  c.errors = {}; c.busy = true; render();
+  const res = await callShop(S.site.shop, 'shop_order', { p_token: S.acct.token, p: orderPayload(lines, d) });
+  c.busy = false;
+  if (res.error || !res.data || !res.data.order) {
+    if (res.error === 'signed out') { signOutHere(); S.acct.back = '#/checkout'; }
+    c.errors = { _: orderError(res.error) }; render(); focusFirst('.co-form'); return;
+  }
+  const o = res.data.order;
+  store.set('addr', { region: d.region, recipient: d.recipient, phone: d.phone, city: d.city, address: d.address, postal: d.postal });
+  S.cart = []; saveCart(); c.f = {};
+  S.orders = [o, ...(S.orders || []).filter(x => x.id !== o.id)];
+  const cartSum = cartTotals(lines, S.terms, d.region).total;
+  location.hash = '#/order/' + o.id;
+  toast(+o.total !== cartSum ? 'سفارش ثبت شد؛ قیمت با آخرین قیمت اثرها حساب شد' : 'سفارش ثبت شد');
+}
+function ordersList() {
+  if (S.orders == null) { loadOrders(); return `<div class="loading" aria-busy="true">${mark()}</div>`; }
+  if (!S.orders.length) return empty('هنوز سفارشی ثبت نکرده‌اید.', `<a class="btn" href="#/shop">دیدن آثار</a>`);
+  return `<div class="orders">${S.orders.map(o => `<a class="order-row" href="#/order/${encodeURIComponent(o.id)}"><span><b>سفارش ${faDigits(o.code)}</b><small>${esc(dateFa(o.createdAt))}، ${faDigits((o.items || []).length)} اثر</small></span>
+    <span><span class="ost ost-${o.status}">${STATUS[o.status] ? STATUS[o.status].name.split('؛')[0] : ''}</span><span class="price">${shortPrice(o.total)}</span></span></a>`).join('')}</div>`;
+}
+const dateFa = iso8601 => { const d = new Date(iso8601); return isNaN(d) ? '' : new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric', month: 'long', year: 'numeric' }).format(d); };
+function copyRow(label, value, shown, ltr = true) {
+  return value ? `<div class="copy-row"><span><small>${label}</small><b ${ltr ? 'dir="ltr"' : ''}>${shown || esc(value)}</b></span><button class="btn ghost" data-copy="${esc(value)}" data-copied="${esc(label)} کپی شد">${icon('copy')}<span>کپی</span></button></div>` : '';
+}
+function orderPage(id) {
+  const head = crumbs([['خانه', '#/'], ['حساب کاربری', '#/account'], ['سفارش']]);
+  const a = S.acct;
+  if (!a.token) return `${head}${empty('برای دیدن سفارش وارد حساب شوید.', `<a class="btn primary" href="#/account" data-goacct="login" data-back="#/order/${esc(id)}">ورود</a>`)}`;
+  if (S.orders == null) { loadOrders(); return `${head}<div class="loading" aria-busy="true">${mark()}</div>`; }
+  const o = S.orders.find(x => x.id === id);
+  if (!o) return `${head}${empty('این سفارش در حساب شما پیدا نشد.', `<a class="btn" href="#/account">سفارش‌های من</a>`)}`;
+  const st = STATUS[o.status] || STATUS.await, steps = stepsOf(o.status), ad = o.address || {}, R = o.receipts || [];
+  const rc = S.rc[o.id] || {}, e = rc.errors || {};
+  const err = k => e[k] ? `<p class="err" id="rc-${k}">${esc(e[k])}</p>` : '';
+  const inv = k => e[k] ? `aria-invalid="true" aria-describedby="rc-${k}"` : '';
+  const pay = o.pay && (o.status === 'await' || o.status === 'rejected') ? `<section class="paybox">
+      <h2>پرداخت کارت‌به‌کارت</h2>
+      <p>مبلغ <b>${toman(o.total)}</b> را به این کارت واریز کنید${o.pay.holder ? ` (به نام ${esc(o.pay.holder)})` : ''}.</p>
+      ${copyRow('مبلغ (تومان)', String(o.total), iso(fmt(o.total)))}
+      ${copyRow('شمارهٔ کارت', o.pay.card, cardGroups(o.pay.card))}
+      ${copyRow('شبا', o.pay.sheba, esc(String(o.pay.sheba || '').replace(/(.{4})(?=.)/g, '$1 ')))}
+      ${copyRow('نام صاحب حساب', o.pay.holder, esc(o.pay.holder || ''), false)}
+      ${o.pay.bank ? `<p class="muted">بانک ${esc(o.pay.bank)}</p>` : ''}
+      <form class="form rc-form" data-receipt="${esc(o.id)}" novalidate>
+        <h3>فرستادن فیش</h3>
+        <div class="row">
+          <label class="field"><span>مبلغ واریزی (تومان)</span><input name="amount" inputmode="numeric" dir="ltr" value="${esc(rc.f ? rc.f.amount : fmt(o.total))}" ${inv('amount')}>${err('amount')}</label>
+          <label class="field"><span>شمارهٔ پیگیری یا ارجاع</span><input name="ref" inputmode="numeric" dir="ltr" value="${esc(rc.f ? rc.f.ref : '')}" ${inv('ref')}>${err('ref')}</label>
+        </div>
+        <label class="field file-field"><span>عکس یا اسکرین‌شات فیش</span>
+          <span class="file-pick ${rc.image ? 'has' : ''}">${rc.image ? `<img src="${rc.image}" alt="پیش‌نمایش فیش">` : `${icon('share')}<span>انتخاب عکس</span>`}<input type="file" accept="image/*" data-rcfile="${esc(o.id)}" ${inv('image')}></span>${err('image')}</label>
+        ${rc.differs ? `<p class="prep">مبلغی که نوشتید با جمع سفارش (${toman(o.total)}) یکی نیست؛ اگر درست است، دوباره بزنید.</p>` : ''}
+        ${e._ ? `<p class="err" role="alert">${esc(e._)}</p>` : ''}
+        <button class="btn primary wide" type="submit" ${rc.busy ? 'disabled aria-busy="true"' : ''}>${rc.busy ? 'در حال فرستادن…' : 'فرستادن فیش'}</button>
+      </form></section>` : '';
+  return `${head}<div class="order">
+    <h1>سفارش ${faDigits(o.code)}</h1>
+    <p class="ostate ost-${o.status}"><b>${st.name}</b><span>${o.status === 'rejected' && o.rejectNote ? esc(o.rejectNote) : st.hint}</span></p>
+    ${o.status !== 'cancelled' ? `<ol class="timeline">${steps.map(x => `<li class="${x.done ? 'done' : ''} ${x.now ? 'now' : ''}">${esc(x.name)}${o.times && o.times[x.k] ? `<small>${esc(dateFa(o.times[x.k]))}</small>` : ''}</li>`).join('')}</ol>` : ''}
+    ${o.tracking ? `${copyRow('کد رهگیری پست', o.tracking)}` : ''}
+    ${pay}
+    <section class="sum">${(o.items || []).map(l => `<div><span>${esc(l.title)}${[l.kind === 'single' ? 'لنگهٔ تک' : '', l.size ? 'سایز ' + faDigits(l.size) : ''].filter(Boolean).length ? `<small>${[l.kind === 'single' ? 'لنگهٔ تک' : '', l.size ? 'سایز ' + faDigits(l.size) : ''].filter(Boolean).join('، ')}</small>` : ''}${l.qty > 1 ? ` × ${faDigits(l.qty)}` : ''}</span><b>${toman(l.price * l.qty)}</b></div>`).join('')}
+      <div><span>ارسال، ${esc(REGIONS[o.region] || '')}</span><b>${o.shipping ? toman(o.shipping) : 'رایگان'}</b></div>
+      <div class="total"><span>جمع</span><b>${toman(o.total)}</b></div></section>
+    ${R.length ? `<section class="section"><h2 class="section-title">فیش‌های فرستاده</h2>${R.map(r => `<div class="copy-row"><span><small>${esc(dateFa(r.at))}</small><b>${toman(r.amount)}، پیگیری <span dir="ltr">${esc(faDigits(r.ref))}</span></b></span></div>`).join('')}</section>` : ''}
+    <section class="section"><h2 class="section-title">ارسال به</h2><p>${esc(ad.recipient || '')}، <span dir="ltr">${esc(faDigits(ad.phone || ''))}</span><br>${esc(ad.city || '')}، ${esc(ad.address || '')}<br>کد پستی ${esc(faDigits(ad.postal || ''))}</p></section>
+    <div class="actions small"><button class="btn ghost" data-reloadorders>به‌روز کردن وضعیت</button><a class="btn ghost" href="#/account">همهٔ سفارش‌ها</a></div>
+    <details class="more"><summary><span>پرسشی دربارهٔ این سفارش دارید؟</span></summary>${contactButtons(`سلام، دربارهٔ سفارش ${o.code}:`, { compact: true })}</details>
+  </div>`;
+}
+// A photo of the receipt, made small on the phone (JPEG, at most 1400px) so it travels quickly.
+async function shrinkImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    for (const [max, q] of [[1400, 0.72], [1000, 0.6], [800, 0.5]]) {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      const data = cv.toDataURL('image/jpeg', q);
+      if (data.length < 1100000) return data;
+    }
+    return null;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function receiptSubmit(form) {
+  const id = form.dataset.receipt, o = (S.orders || []).find(x => x.id === id); if (!o) return;
+  const rc = S.rc[id] = S.rc[id] || {}, d = Object.fromEntries(new FormData(form));
+  rc.f = { amount: d.amount, ref: d.ref };
+  const chk = checkReceipt({ ...d, image: rc.image }, +o.total);
+  if (Object.keys(chk.errors).length) { rc.errors = chk.errors; rc.differs = false; render(); focusFirst('.rc-form'); return; }
+  // A different amount is allowed (e.g. paid in two parts), but asked once.
+  if (chk.differs && !rc.differs) { rc.differs = true; rc.errors = {}; render(); focusFirst('.rc-form .prep'); return; }
+  rc.errors = {}; rc.busy = true; render();
+  const res = await callShop(S.site.shop, 'shop_receipt', { p_token: S.acct.token, p_order: id, p: { amount: String(chk.amount), ref: chk.ref, image: rc.image } }, 30000);
+  rc.busy = false;
+  if (res.error || !res.data || !res.data.order) { if (res.error === 'signed out') signOutHere(); rc.errors = { _: orderError(res.error) }; render(); return; }
+  S.orders = S.orders.map(x => x.id === id ? res.data.order : x); delete S.rc[id];
+  render(); window.scrollTo(0, 0); toast('فیش رسید؛ سین ژین بررسی می‌کند');
+}
+function focusFirst(sel) { const el = $(`${sel} [aria-invalid="true"], ${sel} .err, ${sel}`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (el.focus && el.matches('input,textarea')) el.focus({ preventScroll: true }); } }
 
 function textPage(title, body) { return `${crumbs([['خانه', '#/'], [title]])}<article class="prose"><h1>${title}</h1>${body}</article>`; }
 const about = () => textPage('دربارهٔ سین ژین', `<p class="lead">${esc(S.site.motto || 'seen for vision, zhin for life')}</p>
@@ -439,7 +627,7 @@ function empty(text, extra = '') { return `<div class="empty">${mark()}<p>${text
 function notfound(text = 'این صفحه پیدا نشد.') { return `<div class="empty">${mark()}<h1>پیدا نشد</h1><p>${esc(text)}</p><a class="btn" href="#/shop">دیدن آثار</a></div>`; }
 
 // ---------- render + meta ----------
-const TITLES = { home: '', shop: 'آثار', custom: 'سفارش اختصاصی', saved: 'ذخیره‌ها', about: 'دربارهٔ ما', care: 'راهنمای نگهداری', contact: 'تماس', preview: 'پیش‌نمایش', notfound: 'پیدا نشد', account: 'حساب کاربری', collections: 'مجموعه‌ها', mix: 'جفت خودت را بساز' };
+const TITLES = { home: '', shop: 'آثار', custom: 'سفارش اختصاصی', saved: 'ذخیره‌ها', about: 'دربارهٔ ما', care: 'راهنمای نگهداری', contact: 'تماس', preview: 'پیش‌نمایش', notfound: 'پیدا نشد', account: 'حساب کاربری', collections: 'مجموعه‌ها', mix: 'جفت خودت را بساز', cart: 'سبد خرید', checkout: 'نشانی و پرداخت', order: 'سفارش' };
 let lastPage = '';
 function render() {
   const r = route();
@@ -460,14 +648,19 @@ function render() {
   else if (r.page === 'collections') html = collections();
   else if (r.page === 'collection') { html = collection(r.id); const c = collOf(r.id); title = c ? c.name : 'پیدا نشد'; }
   else if (r.page === 'mix') html = mix(r.query);
+  else if (r.page === 'cart') html = cartPage();
+  else if (r.page === 'checkout') html = checkout();
+  else if (r.page === 'order') html = orderPage(r.id);
   else html = notfound();
   if (r.page !== 'product') setProductMeta(null);
   app.innerHTML = (S.preview && r.page !== 'preview' ? `<p class="preview-bar" role="status">پیش‌نمایش با کاتالوگ اپ؛ فقط روی همین صفحه</p>` : '') + html;
   document.title = title ? `${title} | سین ژین` : 'سین ژین | جواهر و آثار دست‌ساز نقره';
-  document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', a.dataset.nav === r.page || (a.dataset.nav === 'shop' && r.page === 'product') || (a.dataset.nav === 'collections' && (r.page === 'collection' || r.page === 'mix'))));
+  document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', a.dataset.nav === r.page || (a.dataset.nav === 'shop' && r.page === 'product') || (a.dataset.nav === 'collections' && (r.page === 'collection' || r.page === 'mix')) || (a.dataset.nav === 'cart' && r.page === 'checkout') || (a.dataset.nav === 'account' && r.page === 'order')));
   document.querySelectorAll('[data-navcoll]').forEach(a => { a.hidden = !S.collections.length; });
   const nSaved = S.items.filter(p => S.saved.has(p.id)).length;
   $('#savedCount').textContent = nSaved ? faDigits(nSaved) : '';
+  const nCart = cartCount(S.cart), cl = $('.cart-link');
+  if (cl) { cl.hidden = !(S.terms.open || nCart); $('#cartCount').textContent = nCart ? faDigits(nCart) : ''; }
   const key = r.page + (r.id || '') + (r.page === 'shop' ? JSON.stringify({ ...r.query, q: '' }) : '');
   if (key !== lastPage) { if (r.page !== 'shop' || !lastPage.startsWith('shop')) window.scrollTo(0, 0); lastPage = key; }
   bindGallery();
@@ -522,6 +715,13 @@ function goSlide(i) {
   slides.scrollTo({ left: (rtl ? -1 : 1) * i * slides.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
+// ---------- copy (card, Sheba, amount): clipboard, or the old way on older phones ----------
+async function copyText(v) {
+  try { await navigator.clipboard.writeText(v); return true; } catch { /* fall back */ }
+  try { const ta = document.createElement('textarea'); ta.value = v; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch { return false; }
+}
+function bumpCart() { const c = $('.cart-link'); if (!c || matchMedia('(prefers-reduced-motion: reduce)').matches) return; c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
+
 // ---------- toast ----------
 let toastT;
 function toast(text) {
@@ -537,6 +737,18 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('button, a'); if (!t) return;
   if (t.id === 'menuBtn') { const open = !document.body.classList.contains('menu-open'); document.body.classList.toggle('menu-open', open); t.setAttribute('aria-expanded', String(open)); return; }
   if ('needsize' in t.dataset) { const id = route().id; S.choice[id] = { ...(S.choice[id] || {}), tried: true }; render(); const z = $('#sizes'); if (z) z.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+  if (t.dataset.addcart) {
+    const p = S.items.find(x => x.id === t.dataset.addcart); if (!p) return;
+    const c = choiceOf(p, S.choice[p.id]); if (c.needSize) { location.hash = '#/p/' + encodeURIComponent(p.id); return; }
+    S.cart = cartAdd(S.cart, { id: p.id, kind: c.kind, size: c.size }); saveCart(); signal('ask', p.id);
+    toast('به سبد اضافه شد'); render(); bumpCart(); return;
+  }
+  if (t.dataset.addmix) { for (const id of t.dataset.addmix.split('|')) S.cart = cartAdd(S.cart, { id, kind: 'single' }); saveCart(); toast('هر دو لنگه به سبد اضافه شد'); location.hash = '#/cart'; return; }
+  if (t.dataset.cqty) { const l = cartLines(S.cart, S.items).find(x => x.key === t.dataset.cqty); if (l) { S.cart = cartSet(S.cart, l.key, l.qty + +t.dataset.d); saveCart(); render(); } return; }
+  if (t.dataset.cdel) { S.cart = cartRemove(S.cart, t.dataset.cdel); saveCart(); toast('از سبد برداشته شد'); render(); return; }
+  if (t.dataset.goacct) { S.acct.tab = t.dataset.goacct; S.acct.back = t.dataset.back || (route().page === 'checkout' ? '#/checkout' : ''); return; }
+  if (t.dataset.copy != null) { e.preventDefault(); copyText(t.dataset.copy).then(ok => toast(ok ? t.dataset.copied || 'کپی شد' : 'کپی نشد؛ با نگه داشتن انگشت انتخاب کنید')); return; }
+  if ('reloadorders' in t.dataset) { loadOrders(true); toast('وضعیت به‌روز شد'); return; }
   if (t.dataset.mixslot) { S.mix.slot = t.dataset.mixslot; render(); return; }
   if (t.dataset.mixpick) {
     const q = { ...route().query, [S.mix.slot]: t.dataset.mixpick };
@@ -579,6 +791,8 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('submit', e => {
   const f = e.target;
+  if (f.matches('[data-checkout]')) { e.preventDefault(); if (!S.co.busy) checkoutSubmit(f); return; }
+  if (f.matches('[data-receipt]')) { e.preventDefault(); const rc = S.rc[f.dataset.receipt]; if (!(rc && rc.busy)) receiptSubmit(f); return; }
   if (f.matches('[data-shopform]')) { e.preventDefault(); applyShopForm(f); return; }
   if (f.matches('[data-acct]')) { e.preventDefault(); if (!S.acct.busy) accountSubmit(f.dataset.acct, f); return; }
   if (f.matches('[data-ask]')) {
@@ -635,6 +849,21 @@ document.addEventListener('toggle', e => {
   if (a.open && !a.mem) { a.mem = true; const m = store.get('askme', null); if (m && m.name && !(a.f && a.f.name)) { a.f = { type: 'buy', ...(a.f || {}), ...m }; render(); } }
 }, true);
 document.addEventListener('change', async e => {
+  if (e.target.dataset && e.target.dataset.rcfile) {
+    const id = e.target.dataset.rcfile, file = e.target.files && e.target.files[0]; if (!file) return;
+    const rc = S.rc[id] = S.rc[id] || {}, form = e.target.form, d = Object.fromEntries(new FormData(form));
+    rc.f = { amount: d.amount, ref: d.ref };
+    try { rc.image = await shrinkImage(file); } catch { rc.image = null; }
+    rc.errors = { ...(rc.errors || {}) }; if (rc.image) delete rc.errors.image; else rc.errors.image = 'این عکس خوانده نشد؛ عکس دیگری انتخاب کنید.';
+    render(); return;
+  }
+  if (e.target.matches && e.target.matches('[data-checkout] [name="region"]')) {
+    const form = e.target.form, d = Object.fromEntries(new FormData(form));
+    if (d.region === 'tehran' && !String(d.city || '').trim()) d.city = 'تهران';
+    if (d.region === 'other' && String(d.city || '').trim() === 'تهران') d.city = '';
+    S.co.f = d; if (S.co.errors) delete S.co.errors.region;
+    const y = scrollY; render(); scrollTo(0, y); return;
+  }
   if (e.target.dataset && e.target.dataset.pick) {
     const id = e.target.dataset.pick, c = S.choice[id] = { ...(S.choice[id] || {}) };
     if (e.target.name === 'opt-kind') c.kind = e.target.value; else c.size = e.target.value;
