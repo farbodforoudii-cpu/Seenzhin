@@ -16,7 +16,7 @@ const fromApp = siteCatalog([{ id: 'a', cat: 'jewelry', sub: 'گوشواره', l
 const n0 = normalize({ items: fromApp });
 assert.equal(n0.length, 1);
 assert.deepEqual({ ...n0[0], order: undefined }, { id: 'a', title: 'شکوفه', desc: 'دست‌ساز', category: 'جواهرات', type: 'گوشواره', material: 'نقره',
-  weight: 8, price: 12000000, availability: 'available', photos: ['x.jpg'], order: undefined });
+  weight: 8, price: 12000000, availability: 'available', photos: ['x.jpg'], small: ['x.jpg'], order: undefined });
 
 // The exported file (contract v1): photos as { id, data }, later { id, url }.
 const file = catalogFile(fromApp, { 'x.jpg': 'data:image/jpeg;base64,AAAA' }, new Date('2026-11-28T09:00:00Z'));
@@ -118,3 +118,11 @@ assert.equal(normalize(live).length, live.items.length);
 const PUBLIC = ['id', 'title', 'desc', 'category', 'type', 'material', 'weight', 'price', 'availability', 'photos'];
 for (const it of live.items) for (const k of Object.keys(it)) assert.ok(PUBLIC.includes(k), `catalog field «${k}» is not public`);
 console.log('site core ok');
+{
+  // Small copies: used when the catalog has them, the full photo otherwise; same order as the photos.
+  const { normalize } = await import('../site/js/catalog.js');
+  const [p] = normalize({ app: 'seenzhin', kind: 'catalog', v: 1, items: [{ id: 'a', title: 't', photos: [{ id: '1', url: 'img/p/1.jpg', small: 'img/p/1-s.jpg' }, { id: '2', url: 'img/p/2.jpg' }, { id: '3', url: 'javascript:x', small: 'img/p/3-s.jpg' }] }] });
+  assert.deepEqual(p.photos, ['img/p/1.jpg', 'img/p/2.jpg']);
+  assert.deepEqual(p.small, ['img/p/1-s.jpg', 'img/p/2.jpg']);
+  console.log('small photos ok');
+}

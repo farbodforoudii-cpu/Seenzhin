@@ -33,6 +33,6 @@ async function fetchSource() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const src = process.argv[2] ? JSON.parse(readFileSync(process.argv[2], 'utf8')) : await fetchSource();
-  const r = writeSiteCatalog(buildCatalog(src));
+  const r = await writeSiteCatalog(buildCatalog(src));
   console.log(`${r.items} products, ${r.photos} photos${r.changed ? ' → catalog updated' : ' (no change)'}`);
 }

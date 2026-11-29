@@ -52,15 +52,16 @@ async function load() {
 
 // ---------- pieces ----------
 const icon = name => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`;
-const photo = (p, i = 0, cls = '') => p.photos[i]
-  ? `<img class="${cls}" src="${esc(p.photos[i])}" alt="${esc(p.title)}${i ? ' — نمای ' + faDigits(i + 1) : ''}" loading="${i ? 'lazy' : 'eager'}" decoding="async">`
+// small = the light copy (cards, gallery thumbnails); the full photo only where it is seen large.
+const photo = (p, i = 0, cls = '', small = false) => p.photos[i]
+  ? `<img class="${cls}" src="${esc(small && p.small ? p.small[i] || p.photos[i] : p.photos[i])}" alt="${esc(p.title)}${i ? ' — نمای ' + faDigits(i + 1) : ''}" loading="${i ? 'lazy' : 'eager'}" decoding="async">`
   : `<span class="${cls} nophoto" role="img" aria-label="${esc(p.title)}">${mark()}</span>`;
 
 function card(p) {
   const saved = S.saved.has(p.id);
   return `<article class="card">
     <a class="card-link" href="#/p/${encodeURIComponent(p.id)}">
-      <span class="card-media">${photo(p, 0, 'card-img')}${p.photos[1] ? photo(p, 1, 'card-img alt') : ''}
+      <span class="card-media">${photo(p, 0, 'card-img', true)}${p.photos[1] ? photo(p, 1, 'card-img alt', true) : ''}
         ${p.availability === 'made-to-order' ? `<span class="tag">سفارشی</span>` : ''}</span>
       <span class="card-body">
         <span class="card-title">${esc(p.title)}</span>
@@ -153,7 +154,7 @@ function product(id) {
     <div class="pdp">
       <div class="gallery" data-gallery>
         <div class="slides" tabindex="0" aria-label="عکس‌های ${esc(p.title)}">${(p.photos.length ? p.photos : [null]).map((_, i) => `<figure class="slide">${photo(p, i, 'slide-img')}</figure>`).join('')}</div>
-        ${p.photos.length > 1 ? `<div class="thumbs">${p.photos.map((_, i) => `<button class="thumb ${i ? '' : 'on'}" data-slide="${i}" aria-label="عکس ${faDigits(i + 1)}">${photo(p, i)}</button>`).join('')}</div>` : ''}
+        ${p.photos.length > 1 ? `<div class="thumbs">${p.photos.map((_, i) => `<button class="thumb ${i ? '' : 'on'}" data-slide="${i}" aria-label="عکس ${faDigits(i + 1)}">${photo(p, i, '', true)}</button>`).join('')}</div>` : ''}
       </div>
       <div class="info">
         <h1>${esc(p.title)}</h1>

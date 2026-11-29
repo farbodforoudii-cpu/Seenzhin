@@ -52,6 +52,7 @@ export function catalogOk(raw) {
   return true;
 }
 // A photo is a URL string, or { id, url } (live server) or { id, data } (exported file with data URLs).
+const okSrc = u => typeof u === 'string' && /^(https?:|data:image\/|\.?\/?[\w-])/.test(u) && !/^javascript:/i.test(u);
 const photoSrc = ph => typeof ph === 'string' ? ph : (ph && typeof ph === 'object' ? (ph.url || ph.data || '') : '');
 
 // Accepts the raw JSON the app publishes and returns a clean list. Anything malformed is dropped, never shown half.
@@ -69,7 +70,9 @@ export function normalize(raw) {
       weight: Number(p.weight) > 0 ? Number(p.weight) : null,
       price: Number(p.price) > 0 ? Math.round(Number(p.price)) : null,
       availability: p.availability === 'available' ? 'available' : 'made-to-order',
-      photos: (Array.isArray(p.photos) ? p.photos : []).map(photoSrc).filter(u => typeof u === 'string' && /^(https?:|data:image\/|\.?\/?[\w-])/.test(u) && !/^javascript:/i.test(u)),
+      photos: (Array.isArray(p.photos) ? p.photos : []).map(photoSrc).filter(okSrc),
+      // Small copies for cards and thumbnails (same order); the full photo when there is no small one.
+      small: (Array.isArray(p.photos) ? p.photos : []).filter(ph => okSrc(photoSrc(ph))).map(ph => (ph && typeof ph === 'object' && okSrc(ph.small) ? ph.small : photoSrc(ph))),
       order: i,
     }));
 }
