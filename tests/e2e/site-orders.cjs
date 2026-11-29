@@ -30,7 +30,7 @@ const IMG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     await pg.reload(); await pg.waitForTimeout(900);
     ok(await pg.locator('.todo', { hasText: 'سفارش سایت منتظر شماست' }).count() === 1, scheme + ': home: a site order waits');
     await pg.click('.todo >> text=سفارش سایت منتظر شماست'); await pg.waitForTimeout(500);
-    ok(await pg.locator('[data-soview="o1"]', { hasText: 'فیش را بررسی کنید' }).count() === 1, scheme + ': list says «فیش را بررسی کنید»');
+    ok(await pg.locator('[data-soview="o1"] .st', { hasText: 'فیش رسید' }).count() === 1, scheme + ': list shows the «فیش رسید» chip');
     await pg.screenshot({ path: `${OUT}so-list-${scheme}.png` });
     await pg.click('[data-soview="o1"]'); await pg.waitForTimeout(400);
     const sh = await pg.locator('#sheet').innerText();

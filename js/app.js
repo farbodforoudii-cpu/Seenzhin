@@ -266,9 +266,10 @@ function todo() {
   }
   // Late orders first, then ready, then due soon (orderAlerts' own order); site requests after a late one.
   const freshReq = S.requests.filter(isNew).length;
-  const todoOrd = S.requests.filter(q => isOrder(q) && orderOpen(q, S.receipts) && orderTodo(q, S.receipts)).length;
-  if (todoOrd) L.splice(0, 0, { tone: 'o', t: `${todoOrd} سفارش سایت منتظر شماست`, d: 'فیش، آماده‌سازی یا ارسال؛ برای دیدن بزنید', act: 'requests' });
   if (freshReq) L.splice(al.length && al[0].kind === 'late' ? 1 : 0, 0, { tone: 'o', t: `${freshReq} درخواست تازه از سایت`, d: 'سفارش اختصاصی، خرید یا سؤال؛ برای دیدن بزنید', act: 'requests' });
+  // Site orders waiting for Servin (a receipt to check, preparing, sending): money first, above everything else.
+  const todoOrd = S.requests.filter(q => isOrder(q) && orderOpen(q, S.receipts) && orderTodo(q, S.receipts)).length;
+  if (todoOrd) L.unshift({ tone: 'o', t: `${todoOrd} سفارش سایت منتظر شماست`, d: 'فیش، آماده‌سازی یا ارسال؛ برای دیدن بزنید', act: 'requests' });
   if (sync.state.key && sync.state.status === 'error') L.push({ tone: 'r', t: 'همگام‌سازی انجام نشد', d: sync.state.error, act: 'settings' });
   for (const g of marketGap(S.settings, S.market)) L.push({ tone: 'o', t: `${MARKET_NAME[g.id]} ${Math.abs(Math.round(g.pct * 100))}٪ ${g.pct > 0 ? 'گران‌تر' : 'ارزان‌تر'} شده است`, d: `بازار ${plain(g.market)}، ثبت‌شده ${plain(g.saved)} تومان هر گرم`, act: 'market:' + g.id, btn: 'به‌روز کن' });
   const dr = drifted(S.products, S.settings);
@@ -542,12 +543,12 @@ const SV = [['inv', 'فاکتورها'], ['ord', 'سفارش‌ها'], ['cust', 
 function viewSales() {
   const sv = S.sv || 'inv';
   const add = { inv: ['inew', 'فاکتور'], ord: ['onew', 'سفارش'], cust: ['cnew', 'مشتری'] }[sv];
-  const openN = S.orders.filter(isOpen).length + S.requests.filter(isNew).length;
+  const openN = S.orders.filter(isOpen).length + S.requests.filter(isNew).length + S.requests.filter(q => isOrder(q) && orderOpen(q, S.receipts)).length;
   let h = head('فروش', 'فاکتور، سفارش و مشتری', `<button class="add-pill" data-${add[0]}>${svg('plus')}<span>${add[1]}</span></button>`);
   h += `<div class="seg enter">${SV.map(([id, n]) => `<button class="${sv === id ? 'on' : ''}" data-sv="${id}">${n}${id === 'ord' && openN ? ` <i>${faDigits(openN)}</i>` : ''}</button>`).join('')}</div>`;
   return h + (sv === 'ord' ? ordersList() : sv === 'cust' ? customersList() : invoicesList());
 }
-const icell = i => { const t = totals(i); return `<button class="cell" data-iview="${i.id}"><span class="c-main"><b>${esc(buyerName(i))}</b><small>${noFa(i.no)}، ${say(`${i.items.length} قلم`)}</small></span>
+const icell = i => { const t = totals(i); return `<button class="cell" data-iview="${i.id}"><span class="c-main"><b>${esc(buyerName(i))}</b><small>${say(`${noFa(i.no)}، ${i.items.length} قلم`)}</small></span>
   <span class="amt">${short(t.total)}</span><span class="st st-${t.status}">${STATUS_NAME[t.status]}</span></button>`; };
 function invoicesList() {
   const recent = S.invoices.filter(i => Date.now() - i.date <= 30 * DAY);
@@ -572,12 +573,13 @@ function ordersList() {
   const open = S.orders.filter(isOpen).sort((a, b) => STAGES.findIndex(s => s.id === b.stage) - STAGES.findIndex(s => s.id === a.stage) || (a.due || 9e15) - (b.due || 9e15));
   const past = S.orders.filter(o => !isOpen(o)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 30);
   const held = open.reduce((a, o) => { const inv = orderInv(o); return a + (inv ? totals(inv).paid : 0); }, 0);
-  let h = `<section class="hero enter"><span class="hero-k">سفارش‌های باز</span>
+  const siteAny = S.requests.some(q => q.status !== 'spam');
+  let h = !open.length && siteAny ? '' : `<section class="hero enter"><span class="hero-k">سفارش‌های باز</span>
     <div class="hero-n ${open.length ? '' : 'empty'}"><b>${open.length ? faDigits(open.length) : 'سفارش بازی نیست'}</b>${open.length ? '<small>سفارش</small>' : ''}</div>
     <span class="hero-s">${say(held ? `${plain(held)} تومان بیعانه گرفته شده؛ قیمت فلزشان قفل است` : 'سفارش سفارشی: قیمت برآوردی، بیعانه، ساخت و تحویل')}</span></section>`;
   h += siteOrdersBox();
   h += requestsBox();
-  if (!S.orders.length) return h + `<div class="empty enter"><p>مشتری چیزی سفارش داد؟ همین‌جا ثبتش کنید؛ قیمت برآوردی و بیعانهٔ منصفانه خودکار حساب می‌شود.</p><button class="btn" data-onew>اولین سفارش</button></div>`;
+  if (!S.orders.length) return h + `<div class="empty enter"><p>مشتری چیزی سفارش داد؟ همین‌جا ثبت کنید؛ قیمت برآوردی و بیعانهٔ منصفانه خودکار حساب می‌شود.</p><button class="btn" data-onew>اولین سفارش</button></div>`;
   if (open.length) h += `<div class="stitle">در جریان</div><div class="group enter">${open.map(ocell).join('')}</div>`;
   if (past.length) h += `<div class="stitle">تمام‌شده</div><div class="group enter">${past.map(ocell).join('')}</div>`;
   return h;
@@ -887,11 +889,11 @@ function viewMoney() {
     ${row('− ثابت و سایر', R.by.fixed, 'اجاره، قبض، سایر')}
     ${row(R.net < 0 ? '= زیان' : '= سود', Math.abs(R.net), '', R.net < 0 ? 'warn' : 'ok')}</div>`;
   h += `<div class="stitle">جریان پول</div><div class="group enter">
-    ${row('آمد', R.cashIn, 'فروش‌های تسویه‌شدهٔ این ماه')}
-    ${row('رفت', R.cashOut, `ساخت ${plain(R.by.make)}، فروش ${plain(R.by.sell)}، ثابت ${plain(R.by.fixed)}`)}
-    ${row(R.cash < 0 ? 'بیشتر خرج شد' : 'ماند', Math.abs(R.cash), '', R.cash < 0 ? 'warn' : 'ok')}
+    ${row('ورودی', R.cashIn, 'فروش‌های تسویه‌شدهٔ این ماه')}
+    ${row('خروجی', R.cashOut, `ساخت ${plain(R.by.make)}، فروش ${plain(R.by.sell)}، ثابت ${plain(R.by.fixed)}`)}
+    ${row(R.cash < 0 ? 'خروجی بیش از ورودی' : 'مانده', Math.abs(R.cash), '', R.cash < 0 ? 'warn' : 'ok')}
     ${R.held ? row('بیعانهٔ در دست', R.held, 'هنوز فروش حساب نمی‌شود؛ با تسویه می‌آید') : ''}</div>
-    <p class="foot">${say('خرید فلز، رسید کارگاه و دستمزد در «رفت» هستند؛ در سود فقط از راه هزینهٔ ساخت قطعه‌ای که فروخته شد می‌آیند تا دو بار شمرده نشوند.')}</p>`;
+    <p class="foot">${say('خرید فلز، رسید کارگاه و دستمزد در «خروجی» هستند؛ در سود فقط از راه هزینهٔ ساخت قطعه‌ای که فروخته شد می‌آیند تا دو بار شمرده نشوند.')}</p>`;
   const sv = metalBought(S.expenses, 'silver');
   if (sv.n) {
     const today = S.settings.prices.silver;
@@ -964,7 +966,7 @@ function pushBox() {
     : st === 'unsupported' ? `<div class="cell"><span class="sec">این مرورگر خبر (Push) را پشتیبانی نمی‌کند.</span></div>`
     : st === 'loading' ? `<div class="cell"><span class="sec">…</span></div>`
     : `<button class="cell" data-pushon ${busy ? 'disabled' : ''}><span class="c-main"><b>${busy ? 'در حال روشن کردن…' : 'روشن کردن خبرها روی این گوشی'}</b><small>تا سفارش یا فیشی از سایت برسد، گوشی خبر می‌دهد</small></span>${svg('chev')}</button>`;
-  return `<div class="stitle">خبر سفارش‌های سایت</div><div class="group enter">${row}</div>
+  return `<div class="stitle">خبر روی این گوشی</div><div class="group enter">${row}</div>
     <p class="foot">روی هر گوشی جدا روشن می‌شود. متن خبر رمزگذاری‌شده به همان گوشی می‌رسد. اگر خبری نیامد، «آزمایش» را بزنید؛ در ایران ممکن است سرویس خبر اندروید بدون VPN نرسد.</p>`;
 }
 function shopAccountsBox() {
@@ -975,7 +977,7 @@ function shopAccountsBox() {
   else if (!L.length) rows = '<div class="cell"><span class="sec">هنوز کسی در سایت حساب نساخته است.</span></div>';
   else rows = L.map(c => `<div class="cell"><span class="c-main"><b>${esc(c.name)}</b><small dir="ltr">${esc(c.phone)}${c.email ? '، ' + esc(c.email) : ''}</small></span><button class="pill" data-shopreset="${esc(c.id)}">رمز موقت</button></div>`
     + (tmp && tmp.id === c.id ? `<div class="cell sub"><span class="c-main"><b dir="ltr">${esc(tmp.pass)}</b><small>رمز موقت؛ فقط همین یک بار نشان داده می‌شود</small></span><button class="pill" data-shopmsg>کپی پیام</button></div>` : '')).join('');
-  return `<div class="stitle">حساب‌های مشتری در سایت</div><div class="group enter">${rows}</div>
+  return `<div class="stitle">حساب‌های مشتری</div><div class="group enter">${rows}</div>
     <p class="foot">اگر مشتری رمزش را فراموش کرد: «رمز موقت» را بزنید و پیام را برایش بفرستید. بعد از ورود، خودش رمز را عوض می‌کند.</p>`;
 }
 const shopTmpMessage = t => `سلام، رمز موقت حساب شما در سایت سین ژین: ${t.pass}\nبا شمارهٔ ${t.phone} و همین رمز وارد شوید و از «حساب کاربری» ← «تغییر رمز» رمز تازه بگذارید.`;
@@ -995,26 +997,8 @@ function viewSettings() {
         <label class="cell"><input class="bare txt" id="sc" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="کدی که از گوشی دیگر فرستاده شده"></label></div>
       <div class="actions-row"><button class="btn ghost" data-joincode>اتصال با کد</button></div>
       <p class="foot">مطمئن‌ترین راه: روی گوشی‌ای که حساب دارد «کپی کد اتصال» را بزنید، کد را بفرستید و اینجا بچسبانید.</p>`;
-  } else {
-    const when = Y.last ? new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit' }).format(new Date(Y.last)) : '';
-    const st = Y.status === 'syncing' ? 'در حال همگام‌سازی…' : Y.status === 'error' ? Y.error : when ? `آخرین همگام‌سازی ساعت ${when}` : '';
-    h += `<div class="stitle">حساب مشترک</div><div class="group enter">
-      <div class="cell"><span class="c-main"><b>${esc(Y.user)}</b><small class="${Y.status === 'error' ? 'err' : ''}">${esc(st)}</small></span><button class="pill" data-syncnow>الان</button></div>
-      <div class="cell"><span>شناسهٔ حساب</span><b class="fp">${esc(Y.fp || '')}</b></div>
-      <button class="cell" data-copycode><span>کپی کد اتصال برای گوشی دیگر</span>${svg('chev')}</button>
-      <button class="cell danger-row" data-signout><span>خروج از حساب روی این گوشی</span></button></div>
-      <p class="foot">هر تغییر چند ثانیه بعد روی گوشی دیگر هم می‌آید. شناسهٔ حساب روی هر دو گوشی باید یکی باشد؛ اگر فرق دارد، نام یا رمز یکی نیست.</p>`;
-    h += pushBox();
-    h += shopAccountsBox();
   }
-  h += collectionsBox();
-  h += payBox();
-  h += `<div class="stitle">این گوشی مال کیست؟</div><div class="group enter"><div class="cell"><div class="seg wide">${Object.entries(WHO).map(([k, n]) => `<button class="${S.who === k ? 'on' : ''}" data-who="${k}">${n}</button>`).join('')}</div></div></div>
-    <p class="foot">در تاریخچه کنار هر کار نوشته می‌شود چه کسی آن را انجام داده.</p>`;
-  const L = (S.log || []).slice(0, S.logAll ? 300 : 12);
-  h += `<div class="stitle">تاریخچه</div><div class="group enter">${L.length ? L.map(e => `<div class="cell"><span class="c-main"><b>${say(e.text)}</b><small>${esc(whoName(e.who))}، ${timeFa(e.at)}</small></span></div>`).join('')
-    : '<div class="cell"><span class="sec">هنوز کاری ثبت نشده است.</span></div>'}
-    ${(S.log || []).length > L.length ? '<button class="cell" data-logall><span class="sec">نمایش همه</span></button>' : ''}</div>`;
+  h += `<h2 class="sgroup">قیمت‌گذاری</h2>`;
   h += `<div class="stitle">قیمت فلز، هر گرم</div><div class="group enter">`;
   for (const m of metals) {
     if ((st.suppliers[m.id] || m.supplier) !== 'self') continue;
@@ -1038,18 +1022,41 @@ function viewSettings() {
       <p class="formula">قیمت = (فلز + سنگ) × ضریب متریال + فاکتور کارگاه × ضریب سطح</p>
       <p>${say('ضریب متریال کوچک است (جواهرسازان مستقل معمولاً ۱.۲ تا ۱.۵)، چون فلز گران است. ارزش طراحی سروین و سود در ضریب سطح است و روی کار کارگاه می‌آید. هر سطح باید ضریب بزرگ‌تری از سطح پایین‌تر داشته باشد.')}</p></details>`;
   h += `<div class="stitle">گرد کردن قیمت به بالا</div><div class="group enter"><div class="cell"><div class="seg wide">${ROUNDING.map(r => `<button class="${st.rounding === r ? 'on' : ''}" data-round="${r}">${r ? short(r) : 'هیچ'}</button>`).join('')}</div></div></div>`;
+  h += `<h2 class="sgroup">سایت و فروشگاه</h2>`;
+  h += collectionsBox();
+  h += payBox();
+  if (Y.key) { h += pushBox(); h += shopAccountsBox(); }
+  const siteN = S.products.filter(p => p.onSite), siteGaps = siteN.filter(p => siteMissing(p, S.settings).length).length;
+  h += `<div class="stitle">کاتالوگ سایت</div><div class="group enter"><button class="cell" data-sitecat ${siteN.length ? '' : 'disabled'}><span class="c-main"><b>خروجی کاتالوگ سایت</b>
+    <small>${say(siteN.length ? `${siteN.length} محصول روی سایت${siteGaps ? `؛ ${siteGaps} تا هنوز چیزی کم دارند` : '؛ همه کامل'}` : 'اول در صفحهٔ محصول «روی سایت نشان بده» را روشن کنید')}</small></span>${svg('chev')}</button></div>
+    <p class="foot">فقط نام، توضیح کوتاه، عکس، نوع، فلز، وزن، قیمت ویترین و «موجود یا سفارشی». هزینه‌ها و مشتری‌ها در آن نیست.</p>`;
+  h += `<h2 class="sgroup">فاکتور و حساب</h2>`;
   const B = st.brand || {};
   h += `<div class="stitle">روی فاکتور</div><div class="group enter">
     ${['instagram:اینستاگرام:seenzhin', 'phone:تلفن:۰۹۱۲…', 'thanks:پیام پایانی:از انتخاب شما سپاسگزاریم', 'care:نکتهٔ نگهداری:دور از رطوبت و عطر نگه دارید'].map(x => { const [k, l, ph] = x.split(':'); return `<label class="cell"><span>${l}</span><input class="bare txt" data-brand="${k}" placeholder="${ph}" value="${esc(B[k] || '')}"></label>`; }).join('')}
   </div><p class="foot">روی هر فاکتور چاپ می‌شوند؛ لوگوی رسمی سین ژین همیشه بالای فاکتور است.</p>`;
-  const siteN = S.products.filter(p => p.onSite), siteGaps = siteN.filter(p => siteMissing(p, S.settings).length).length;
-  h += `<div class="stitle">سایت</div><div class="group enter"><button class="cell" data-sitecat ${siteN.length ? '' : 'disabled'}><span class="c-main"><b>خروجی کاتالوگ سایت</b>
-    <small>${say(siteN.length ? `${siteN.length} محصول روی سایت${siteGaps ? `؛ ${siteGaps} تا هنوز چیزی کم دارند` : '؛ همه کامل'}` : 'اول در صفحهٔ محصول «روی سایت نشان بده» را روشن کنید')}</small></span>${svg('chev')}</button></div>
-    <p class="foot">فقط نام، توضیح کوتاه، عکس، نوع، فلز، وزن، قیمت ویترین و «موجود یا سفارشی». هزینه‌ها و مشتری‌ها در آن نیست.</p>`;
+  if (Y.key) {
+    const when = Y.last ? new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit' }).format(new Date(Y.last)) : '';
+    const st = Y.status === 'syncing' ? 'در حال همگام‌سازی…' : Y.status === 'error' ? Y.error : when ? `آخرین همگام‌سازی ساعت ${when}` : '';
+    h += `<div class="stitle">حساب مشترک</div><div class="group enter">
+      <div class="cell"><span class="c-main"><b>${esc(Y.user)}</b><small class="${Y.status === 'error' ? 'err' : ''}">${esc(st)}</small></span><button class="pill" data-syncnow>الان</button></div>
+      <div class="cell"><span>شناسهٔ حساب</span><b class="fp">${esc(Y.fp || '')}</b></div>
+      <button class="cell" data-copycode><span>کپی کد اتصال برای گوشی دیگر</span>${svg('chev')}</button>
+      <div class="cell"><span>این گوشی مال</span><div class="seg">${Object.entries(WHO).map(([k, n]) => `<button class="${S.who === k ? 'on' : ''}" data-who="${k}">${n}</button>`).join('')}</div></div>
+      <button class="cell danger-row" data-signout><span>خروج از حساب روی این گوشی</span></button></div>
+      <p class="foot">هر تغییر چند ثانیه بعد روی گوشی دیگر هم می‌آید. شناسهٔ حساب روی هر دو گوشی باید یکی باشد؛ اگر فرق دارد، نام یا رمز یکی نیست. نام صاحب گوشی کنار هر کار در تاریخچه می‌آید.</p>`;
+    } else {
+  h += `<div class="stitle">این گوشی مال کیست؟</div><div class="group enter"><div class="cell"><div class="seg wide">${Object.entries(WHO).map(([k, n]) => `<button class="${S.who === k ? 'on' : ''}" data-who="${k}">${n}</button>`).join('')}</div></div></div>
+    <p class="foot">در تاریخچه کنار هر کار نوشته می‌شود چه کسی آن را انجام داده.</p>`;
+  }
   h += `<div class="stitle">پشتیبان</div><div class="group enter"><button class="cell" data-export><span>گرفتن فایل پشتیبان</span>${svg('chev')}</button>
     <label class="cell"><span>بازگردانی از فایل</span>${svg('chev')}<input type="file" accept="application/json" data-import hidden></label></div>
-    <p class="foot">داده‌ها روی همین دستگاه و، با حساب مشترک، روی سرور است؛ هر چند وقت یک پشتیبان بگیرید.</p>
-    <p class="foot ver">نسخهٔ اپ: ${APP_VERSION}</p>`;
+    <p class="foot">داده‌ها روی همین دستگاه و، با حساب مشترک، روی سرور است؛ هر چند وقت یک پشتیبان بگیرید.</p>`;
+  const L = (S.log || []).slice(0, S.logAll ? 300 : 5);
+  h += `<div class="stitle">تاریخچه</div><div class="group enter">${L.length ? L.map(e => `<div class="cell"><span class="c-main"><b>${say(e.text)}</b><small>${esc(whoName(e.who))}، ${timeFa(e.at)}</small></span></div>`).join('')
+    : '<div class="cell"><span class="sec">هنوز کاری ثبت نشده است.</span></div>'}
+    ${(S.log || []).length > L.length ? '<button class="cell" data-logall><span class="sec">نمایش همه</span></button>' : ''}</div>`;
+  h += `<p class="foot ver">نسخهٔ اپ: ${APP_VERSION}</p>`;
   return h;
 }
 
@@ -1243,13 +1250,13 @@ function optionsBox(d, r) {
 function collectionsBox() {
   const cols = S.settings.collections || [], prep = S.settings.prep || DEFAULT_PREP;
   const used = id => S.products.filter(p => p.collection === id).length;
-  return `<div class="stitle">مجموعه‌ها و آماده‌سازی (سایت)</div><div class="group enter">
+  return `<div class="stitle">مجموعه‌ها و زمان آماده‌سازی</div><div class="group enter">
     ${cols.map(c => `<div class="cell col coll">
       <span class="c-main"><input class="bare txt b" data-colname="${esc(c.id)}" value="${esc(c.name)}" aria-label="نام مجموعه"><small>${faDigits(used(c.id))} اثر</small></span>
       <textarea class="bare txt" data-coldesc="${esc(c.id)}" rows="2" placeholder="دو خط معرفی مجموعه">${esc(c.desc || '')}</textarea>
       <div class="seg"><button class="${c.status !== 'soon' ? 'on' : ''}" data-colstatus="${esc(c.id)}" data-val="live">منتشرشده</button><button class="${c.status === 'soon' ? 'on' : ''}" data-colstatus="${esc(c.id)}" data-val="soon">به‌زودی</button><button class="danger" data-coldel="${esc(c.id)}">حذف</button></div></div>`).join('')}
     <button class="cell" data-colnew><span>مجموعهٔ تازه</span>${svg('plus')}</button>
-    ${numCell('prep:min', 'آماده‌سازی سفارشی، از', 'روز کاری', prep.min)}${numCell('prep:max', 'تا', 'روز کاری', prep.max)}</div>
+    ${numCell('prep:min', 'آماده‌سازی، از', 'روز کاری', prep.min)}${numCell('prep:max', 'تا', 'روز کاری', prep.max)}</div>
     <p class="foot">برای هر اثر، مجموعه را در صفحهٔ خودش انتخاب کنید. زمان آماده‌سازی پیش از پرداخت برای اثرهای سفارشی و سایزهای آماده‌نشده نشان داده می‌شود.</p>`;
 }
 // Paying on the site (decision 34): card-to-card. These details are shown to a customer only after they place an
@@ -1263,7 +1270,7 @@ function payBox() {
   const sh = S.settings.shop || {}, miss = payMissing(sh);
   const txt = (k, label, ph, ltr) => `<label class="cell col pay"><span class="c-main"><b>${label}</b><small data-payhint="${k}">${payHint(k, sh[k] || '')}</small></span>
     <input class="bare txt ${ltr ? 'ltr' : ''}" data-paytext="${k}" value="${esc(k === 'card' ? faDigits(cardText(sh[k] || '')) : sh[k] || '')}" placeholder="${ph}" ${ltr ? 'inputmode="numeric" dir="ltr"' : ''} autocomplete="off"></label>`;
-  return `<div class="stitle">پرداخت در سایت (کارت‌به‌کارت)</div><div class="group enter">
+  return `<div class="stitle">پرداخت کارت‌به‌کارت</div><div class="group enter">
     <button class="cell" data-payopen role="switch" aria-checked="${sh.open ? 'true' : 'false'}"><span class="c-main"><b>سفارش و پرداخت در سایت</b>
       <small>${sh.open ? 'باز است؛ مشتری سفارش می‌دهد و فیش می‌فرستد' : miss.length ? say('بسته؛ مانده: ' + miss.join('، ')) : 'بسته؛ برای باز کردن بزنید'}</small></span><i class="sw ${sh.open ? 'on' : ''}"></i></button>
     ${txt('card', 'شمارهٔ کارت', '۶۰۳۷-…', true)}${txt('sheba', 'شبا', 'IR…', true)}${txt('holder', 'نام صاحب حساب', 'همان نامی که بانک نشان می‌دهد')}${txt('bank', 'بانک', 'اختیاری')}
@@ -1281,7 +1288,7 @@ function siteOrdersBox() {
   const open = L.filter(q => orderOpen(q, S.receipts)), done = L.filter(q => !orderOpen(q, S.receipts)).slice(0, 5);
   const cell = q => { const st = orderStatus(q, S.receipts), todo = orderTodo(q, S.receipts);
     return `<button class="cell" data-soview="${esc(q.id)}"><span class="c-main"><b>${esc(q.name)}، ${say(plain(q.total))} تومان</b>
-      <small>${say(`سفارش ${q.code}، ${reqWhen(q)}`)}${todo ? `، <b>${todo}</b>` : ''}</small></span><span class="st st-${todo ? 'request' : st === 'delivered' ? 'paid' : 'done'}">${ORDER_STATUS[st]}</span></button>`; };
+      <small>${say(`سفارش ${q.code}، ${reqWhen(q)}`)}</small></span><span class="st st-${todo ? 'request' : st === 'delivered' ? 'paid' : 'done'}">${ORDER_STATUS[st]}</span></button>`; };
   let h = '';
   if (open.length) h += `<div class="stitle">سفارش‌های سایت</div><div class="group enter">${open.map(cell).join('')}</div>`;
   if (done.length) h += `<details class="explain more"><summary>سفارش‌های تمام‌شدهٔ سایت</summary><div class="group">${done.map(cell).join('')}</div></details>`;
@@ -1295,17 +1302,17 @@ function openSiteOrder(q) {
   const T = q.stageAt || {};
   const steps = [['await', 'ثبت شد', q.createdAt], ['review', 'فیش رسید', R.length ? R[R.length - 1].at : null], ['paid', 'پرداخت تأیید شد', T.paid], ['making', 'آماده‌سازی', T.making], ['shipped', 'ارسال شد', T.shipped], ['delivered', 'تحویل شد', T.delivered]];
   const reached = k => !!steps.find(x => x[0] === k)[2];
-  const rc = r => `<div class="cell col rcpt"><span class="c-main"><b>${say(`${plain(r.amount)} تومان`)}</b><small>${say(`پیگیری ${r.ref}، ${timeFa(new Date(r.at).getTime())}`)}</small></span>
-      <span class="${receiptMatch(r, q) ? 'ok' : 'err'}">${receiptMatch(r, q) ? 'با جمع سفارش یکی است' : say(`با جمع سفارش (${plain(q.total)}) نمی‌خواند`)}</span>
+  const rc = r => `<div class="cell col rcpt"><span class="c-main"><b>${iso(fmt(r.amount))} تومان</b><small>${say(`پیگیری ${r.ref}، ${timeFa(new Date(r.at).getTime())}`)}</small></span>
+      <span class="${receiptMatch(r, q) ? 'ok' : 'err'}">${receiptMatch(r, q) ? 'با جمع سفارش یکی است' : `با جمع سفارش (${iso(fmt(q.total))}) نمی‌خواند`}</span>
       ${r.image ? `<img class="rcpt-img" src="${r.image}" alt="عکس فیش">` : ''}</div>`;
   const main = st === 'review' || st === 'await' || st === 'rejected' ? ['paid', 'پرداخت تأیید شد'] : st === 'paid' ? ['making', 'آماده‌سازی شروع شد'] : st === 'making' ? ['shipped', 'ارسال شد'] : st === 'shipped' ? ['delivered', 'تحویل شد'] : null;
   openSheet(`<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button><span class="sec">${say(`سفارش ${q.code}، ${reqWhen(q)}`)}</span></div>
     <h2 class="q">${ORDER_STATUS[st]}</h2>
     <div class="steps-line">${steps.filter(x => x[0] !== 'review' || R.length).map(([k, n]) => `<span class="${reached(k) ? 'on' : ''}">${n}</span>`).join('')}</div>
     <div class="group">${(q.items || []).map(l => { const p = S.products.find(x => x.id === l.productId), ph = p && p.photos && p.photos[0] && urls.get(p.photos[0]);
-      return `<div class="cell">${ph ? `<img class="rq-ph" src="${ph}" alt="">` : ''}<span class="c-main"><b>${esc(orderLine(l))}</b>${l.made ? '<small>ساخته یا آماده می‌شود</small>' : ''}</span><b>${say(plain(l.price * (l.qty || 1)))}</b></div>`; }).join('')}
-      <div class="cell"><span>ارسال، ${q.region === 'tehran' ? 'تهران' : 'شهرهای دیگر'}</span><b>${q.shipping ? say(plain(q.shipping)) : 'رایگان'}</b></div>
-      <div class="cell"><span>جمع</span><b>${say(`${plain(q.total)} تومان`)}</b></div></div>
+      return `<div class="cell">${ph ? `<img class="rq-ph" src="${ph}" alt="">` : ''}<span class="c-main"><b>${esc(orderLine(l))}</b>${l.made ? '<small>ساخته یا آماده می‌شود</small>' : ''}</span><b>${iso(fmt(l.price * (l.qty || 1)))}</b></div>`; }).join('')}
+      <div class="cell"><span>ارسال، ${q.region === 'tehran' ? 'تهران' : 'شهرهای دیگر'}</span><b>${q.shipping ? iso(fmt(q.shipping)) : 'رایگان'}</b></div>
+      <div class="cell"><span>جمع</span><b>${iso(fmt(q.total))} تومان</b></div></div>
     <div class="stitle">فیش‌ها</div><div class="group">${R.length ? R.map(rc).join('') : '<div class="cell"><span class="sec">هنوز فیشی نرسیده؛ مشتری کارت شما را بعد از ثبت سفارش دیده است.</span></div>'}</div>
     ${q.rejectedAt && st === 'rejected' ? `<p class="foot">فیش قبلی را تأیید نکردید؛ مشتری می‌تواند فیش تازه بفرستد.</p>` : ''}
     <div class="stitle">گیرنده</div><div class="group"><div class="cell"><span>نام</span><b>${esc(a.recipient || q.name)}</b></div>

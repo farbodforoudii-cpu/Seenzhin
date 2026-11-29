@@ -118,7 +118,7 @@ main { max-width: 720px; margin: 0 auto; padding: 0 16px; }
 .ring.acc .ring-arc { stroke: var(--acc); } .ring.warn .ring-arc { stroke: var(--o); }
 @keyframes arc { from { stroke-dasharray: 0 100; } }
 .ring-num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 20px; font-weight: 800; line-height: 1.1; }
-.ring-num small { font-size: 11px; font-weight: 500; color: var(--sec); margin-top: 3px; }
+.ring-num small { font-size: 12px; font-weight: 500; color: var(--sec); margin-top: 3px; }
 .ring-t { font-weight: 700; font-size: 14.5px; margin-top: 6px; }
 .ring-c { color: var(--sec); font-size: 12px; line-height: 1.5; }
 
@@ -442,3 +442,11 @@ select.bare { border: 0; background: none; font: inherit; color: var(--ink); tex
 .cell.col.pay > span:first-child { flex: none; }
 .cell.col.pay input.bare.txt { flex: none; width: 100%; padding: 4px 0; }
 .cell.col.pay input.ltr { direction: ltr; text-align: left; }
+
+/* settings in three parts (audit 1405/09/09) */
+.sgroup { font-size: 20px; font-weight: 700; margin: 34px 16px 0; letter-spacing: -.01em; }
+.sgroup + .stitle { margin-top: 10px; }
+.cell.coll textarea { resize: none; border: 0; border-radius: 10px; background: var(--fill); padding: 8px 10px; line-height: 1.7; }
+.cell.coll textarea:focus { outline: 2px solid color-mix(in srgb, var(--acc) 50%, transparent); }
+.cell.col:has(input.txt) > span:first-child { flex: none; }
+.cell.col > input.bare.txt { flex: none; width: 100%; }

@@ -59,8 +59,8 @@ main, .top-in, .foot-in { width: 100%; max-width: var(--maxw); margin-inline: au
 .icon-btn { position: relative; display: inline-grid; place-items: center; width: var(--tap); height: var(--tap); border: 0; background: none; border-radius: 50%; cursor: pointer; text-decoration: none; }
 .icon-btn[aria-current] { color: var(--gold); }
 .saved-link { margin-inline-end: -10px; }
-.dot:not(:empty) { position: absolute; top: 5px; inset-inline-end: 3px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
-  background: var(--gold); color: var(--paper); font-size: 11px; line-height: 17px; text-align: center; font-weight: 700; }
+.dot:not(:empty) { position: absolute; top: 5px; inset-inline-end: 3px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: var(--gold); color: var(--paper); font-size: 12px; line-height: 18px; text-align: center; font-weight: 700; }
 .nav { display: flex; gap: 28px; margin-inline-end: 20px; }
 .nav a { position: relative; text-decoration: none; min-height: var(--tap); display: inline-flex; align-items: center; color: var(--muted); transition: color .2s; }
 .nav a[aria-current] { color: var(--ink); }
@@ -445,7 +445,7 @@ legend { font-weight: 500; margin-bottom: 12px; padding: 0; }
 .ostate.ost-rejected { background: color-mix(in srgb, #B0473A 10%, var(--well)); }
 .ostate span { color: var(--muted); font-size: .94rem; }
 .timeline { list-style: none; padding: 0; margin: 0 0 22px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; counter-reset: t; }
-.timeline li { position: relative; padding-top: 18px; font-size: .78rem; color: var(--muted); line-height: 1.5; text-align: center; }
+.timeline li { position: relative; padding-top: 18px; font-size: .8rem; color: var(--muted); line-height: 1.5; text-align: center; }
 .timeline li::before { content: ''; position: absolute; top: 4px; inset-inline: 0; height: 3px; border-radius: 2px; background: var(--line); }
 .timeline li.done { color: var(--ink); } .timeline li.done::before { background: var(--gold); }
 .timeline li.now { font-weight: 600; }
@@ -467,7 +467,7 @@ legend { font-weight: 500; margin-bottom: 12px; padding: 0; }
 @media (max-width: 520px) {
   .cart-row { grid-template-columns: 64px minmax(0, 1fr); } .cart-img { width: 64px; height: 64px; }
   .cart-qty { grid-column: 2; grid-template-columns: auto auto auto 1fr; justify-items: start; } .cart-qty .link { grid-column: auto; justify-self: end; }
-  .timeline li { font-size: .7rem; }
+  .timeline li { font-size: .76rem; }
 }
 @media (prefers-reduced-motion: reduce) { .timeline li.now::after { animation: none; } }
 button.link { border: 0; background-color: transparent; font: inherit; color: inherit; padding: 0; cursor: pointer; }
