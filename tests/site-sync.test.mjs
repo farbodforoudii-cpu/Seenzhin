@@ -14,7 +14,7 @@ const src = { app: 'seenzhin', kind: 'site-source', v: 1, suppliers: { silver: '
 const cat = buildCatalog(src, new Date('2026-11-28T10:00:00Z'));
 assert.equal(cat.app, 'seenzhin'); assert.equal(cat.kind, 'catalog'); assert.equal(cat.v, 1); assert.equal(cat.currency, 'IRT');
 const [e1, s1, n1] = cat.items;
-assert.deepEqual(e1, { id: 'e1', title: 'شکوفه', desc: '', category: 'جواهرات', type: 'گوشواره', material: 'نقره', weight: 10, price: 12000000, availability: 'available', photos: [{ id: 'ph1', data: px }] });
+assert.deepEqual(e1, { id: 'e1', title: 'شکوفه', desc: '', category: 'گوشواره', type: 'گوشواره', material: 'نقره', weight: 10, price: 12000000, availability: 'available', photos: [{ id: 'ph1', data: px }] });
 assert.equal(s1.weight, null);                      // bronze is the workshop's metal: no weight on the site
 assert.equal(s1.availability, 'made-to-order');     // its one piece is sold → made to order
 assert.equal(n1.price, null);                       // no approved price → «تماس بگیرید», never a computed one

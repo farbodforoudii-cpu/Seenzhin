@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { defaultSettings } from '../js/model.js';
-import { analyse, suggestInvoice, marketGap } from '../js/analysis.js';
+import { analyse, suggestInvoice, marketGap, roleMix } from '../js/analysis.js';
+import { certFacts, certNumber } from '../js/certificate.js';
 
 const st = defaultSettings();
 st.prices.silver = 100000; st.markup = 1.5; st.factors.jewelry.designed = 2; st.factors.jewelry.simple = 2;
@@ -22,5 +23,12 @@ assert.equal(suggestInvoice(P, { cat: 'jewelry', sub: 'انگشتر', level: 'sp
 assert.equal(suggestInvoice(P, { sub: 'انگشتر' }), null);                     // no category, no guess
 assert.equal(marketGap(st, { silver: { p: 105000 } })[0].pct.toFixed(2), '0.05');
 assert.equal(marketGap(st, { silver: { p: 101000 } }).length, 0);           // under 2%: no nagging
+// Decision 37: sales roles with their price range; no role last.
+const rm = roleMix([{ role: 'entry', v: 3 }, { role: 'entry', v: 5 }, { role: 'signature', v: 9 }, { v: 0 }], p => p.v);
+assert.deepEqual(rm, [{ id: 'entry', name: 'شروع', count: 2, min: 3, max: 5 }, { id: 'signature', name: 'امضا', count: 1, min: 9, max: 9 }, { id: '', name: 'بدون نقش', count: 1, min: null, max: null }]);
+// Certificate: only known facts, Persian digits, weight only for the brand's own metal; a stable number.
+assert.deepEqual(certFacts({ sub: 'انگشتر', material: 'silver', weight: 12, clasp: '' }, { collection: 'آشنا' }), [['نوع', 'انگشتر'], ['کالکشن', 'آشنا'], ['فلز', 'نقرهٔ ۹۲۵'], ['وزن تقریبی', '۱۲ گرم']]);
+assert.deepEqual(certFacts({ sub: 'مجسمه', material: 'bronze', weight: 3000 }, { weightShown: false }), [['نوع', 'مجسمه'], ['فلز', 'برنز']]);
+assert.match(certNumber({ id: 'lq3k8a2f9x' }, new Date('2026-11-29T10:00:00Z')), /^SZ-8A2F9X-14050908$/);
 console.log('analysis ok');
 

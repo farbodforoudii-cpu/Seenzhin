@@ -1,5 +1,5 @@
 // Analysis for Servin. Pure functions; every number returned with what it is made of, so the UI can explain it.
-import { CATEGORIES, LEVELS, FORMULAS, price, supplierOf, drifted } from './model.js';
+import { CATEGORIES, LEVELS, FORMULAS, ROLES, price, supplierOf, drifted } from './model.js';
 
 const DAY = 864e5;
 export const shownPrice = (p, st) => (p.approved ? p.approved.price : price(p, st).final);
@@ -113,7 +113,7 @@ function describe(p) {
   const metal = { silver: 'نقره', gold: 'طلا', bronze: 'برنز' }[p.material] || '';
   return `«${p.title || p.sub || 'محصول'}» (${[cat, p.sub, lv, metal && p.weight ? `${metal} ${fa(p.weight)} گرم` : metal].filter(Boolean).join('، ')})`;
 }
-const INTRO = 'من سروین هستم، طراح و سازندهٔ برند جواهرات و آثار دست‌ساز «سین ژین». تو از کارها و روند ساخت من زیاد می‌دانی.';
+const INTRO = 'من سروین هستم، طراح و سازندهٔ برند جواهرات و آثار دست‌ساز «سین‌ژین». تو از کارها و روند ساخت من زیاد می‌دانی.';
 export function jobsFor(products, st, now = Date.now()) {
   const out = [];
   const live = products.filter(p => p.status !== 'sold');
@@ -156,7 +156,17 @@ export function jobsFor(products, st, now = Date.now()) {
   // 6) a short selling description (for invoices, Instagram and the website later)
   for (const p of live.filter(p => !(p.desc && p.desc.trim()))) {
     out.push({ id: 'desc:' + p.id, act: 'edit:' + p.id, title: `یک توضیح کوتاه برای ${describe(p)} بنویس`, why: 'دو خط برای اینستاگرام و سایت؛ GPT کمک می‌کند.',
-      prompt: `${INTRO}\nبرای محصول ${describe(p)} یک توضیح فروش کوتاه بنویس: حداکثر دو جمله، فارسی، با لحن آرام و هنری سین ژین (seen for vision, zhin for life)، بدون اغراق و بدون ایموجی. فقط خود متن را بده.` });
+      prompt: `${INTRO}\nبرای محصول ${describe(p)} یک توضیح فروش کوتاه بنویس: حداکثر دو جمله، فارسی، با لحن آرام و هنری سین‌ژین (seen for vision, zhin for life)، بدون اغراق و بدون ایموجی. فقط خود متن را بده.` });
   }
   return out;
+}
+
+// Sales roles (decision 37): how many designs of each role and their price range, so Servin sees whether there are
+// enough entry pieces and enough signature pieces. `shown(p)` is the price the customer sees.
+export function roleMix(products, shown) {
+  const rows = [...ROLES, { id: '', name: 'بدون نقش' }].map(r => {
+    const ps = products.filter(p => (p.role || '') === r.id), prices = ps.map(shown).filter(v => v > 0);
+    return { id: r.id, name: r.name, count: ps.length, min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null };
+  });
+  return rows.filter(r => r.count);
 }

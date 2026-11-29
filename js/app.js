@@ -1,22 +1,23 @@
 import { db, requestPersistence } from './db.js';
 import {
-  FORMULAS, CATEGORIES, LEVELS, MATERIALS, STATUSES, ROUNDING,
+  FORMULAS, CATEGORIES, LEVELS, MATERIALS, STATUSES, ROUNDING, ROLES, SUB_ALIAS,
   defaultSettings, catOf, formulaOf, matOf, levelOf, supplierOf, price, drifted, setupSteps, unitsOf,
 } from './model.js';
 import { fmt, fmtDec, iso, parseNum, esc, faDigits, short, shortParts } from './format.js';
-import { insights, suggestInvoice, marketGap, shownPrice, jobsFor } from './analysis.js';
+import { insights, suggestInvoice, marketGap, shownPrice, jobsFor, roleMix } from './analysis.js';
+import { renderCertificate, certNumber } from './certificate.js';
 import { totals, nextNumber, noFa, STATUS_NAME, renderInvoice } from './invoice.js';
 import { sync } from './sync.js';
 import { pushState, pushOn, pushOff, pushTest, isIOS } from './push.js';
 import { siteMissing, siteCatalog, catalogFile, siteDemand } from './site.js';
-import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing } from './shopopts.js';
+import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing, POLICY_PARTS } from './shopopts.js';
 import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch } from './requests.js';
 import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, metalBought, recurringDue } from './money.js';
 import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts } from './orders.js';
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۳۶';
+const APP_VERSION = '۳۷';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -143,6 +144,7 @@ async function boot() {
   if (go) { history.replaceState(null, '', location.pathname); doAct(go); }
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) doAct(e.data.go); });
   await repairSold();
+  await renameSubs();
   await linkOldInvoices();
   loadMarket();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
@@ -181,6 +183,13 @@ async function repairSold() {
     }
   }
   if (fixed.length) { await db.putMany('products', fixed); refreshUnits(); render(); }
+}
+
+// Decision 37: old type names become the current ones once (e.g. «سنجاق» → «گل‌سینه»); both phones agree.
+async function renameSubs() {
+  const now = Date.now(), fixed = S.products.filter(p => SUB_ALIAS[p.sub]);
+  for (const p of fixed) { p.sub = SUB_ALIAS[p.sub]; p.updatedAt = now; }
+  if (fixed.length) { await db.putMany('products', fixed); render(); }
 }
 
 // Today's silver (999) and 18k gold per gram in toman, from hesab-man's tgju feed on the same GitHub Pages site.
@@ -290,7 +299,7 @@ function viewHome() {
   const list = S.products.filter(p => S.filter === 'all' || (S.filter === 'site' ? p.onSite : p.cat === S.filter));
   const T = todo();
   const sp = shortParts(value);
-  let h = `<div class="brand-top"><img class="brand-logo" src="brand/logo-sun.png" alt="سین ژین"></div>` + head('ویترین', 'سین ژین', `<button class="add-pill" data-new>${svg('plus')}<span>محصول</span></button>`);
+  let h = `<div class="brand-top"><img class="brand-logo" src="brand/logo-sun.png" alt="سین‌ژین"></div>` + head('ویترین', 'سین‌ژین', `<button class="add-pill" data-new>${svg('plus')}<span>محصول</span></button>`);
   // Compact on the showcase, so the products themselves are on the first screen of a phone.
   h += `<section class="hero slim enter"><span class="hero-k">ارزش ویترین</span>
     ${value ? `<div class="hero-n"><b data-count="${value}">${sp.num}</b><small>${sp.unit}</small></div>` : `<div class="hero-n empty"><b>${stock.length ? 'هنوز قیمتی ثبت نشده' : 'خالی'}</b></div>`}
@@ -337,7 +346,7 @@ function ring(label, p, num, unit, sub, tone = '') {
 }
 
 function viewAnalysis() {
-  let h = head('تحلیل', 'سین ژین در یک نگاه');
+  let h = head('تحلیل', 'سین‌ژین در یک نگاه');
   if (!S.products.length) return h + `<div class="empty enter"><p>تحلیل بعد از ثبت چند محصول ساخته می‌شود.</p><button class="btn" data-new>ثبت محصول</button></div>`;
   const { A, items } = insights(view(), S.settings, S.market);
   const all = S.products.length;
@@ -358,6 +367,11 @@ function viewAnalysis() {
     h += `<div class="stitle">دسته‌ها</div><div class="group enter">${cats.map(c => `<div class="cell col"><div class="crow"><b>${c.name}</b><span class="sec">${say(`${c.stock} موجود${c.sold30 ? `، ${c.sold30} فروش` : ''}`)}</span></div>
       <i class="bar"><em style="width:${Math.round(c.stock / mx * 100)}%"></em></i></div>`).join('')}</div>
       <p class="foot">${say(`طول نوار = تعداد آمادهٔ هر دسته. تا امروز ${faDigits(S.products.reduce((a, p) => a + unitsFor(p).soldAll, 0))} عدد با فاکتور فروخته شده است.`)}</p>`;
+  }
+  const roles = roleMix(S.products, p => shownPrice(p, S.settings));
+  if (roles.some(r => r.id)) {
+    h += `<div class="stitle">نقش فروش</div><div class="group enter">${roles.map(r => `<div class="cell"><span class="c-main"><b>${r.name}</b><small>${say(r.min ? (r.min === r.max ? `${plain(r.min)} تومان` : `از ${plain(r.min)} تا ${plain(r.max)} تومان`) : 'قیمت ندارد')}</small></span><span class="sec">${say(`${r.count} طرح`)}</span></div>`).join('')}</div>
+      <p class="foot">قطعه‌های «شروع» راه ورود مشتری تازه‌اند و «امضا» هویت برند؛ هر دو باید چند طرح داشته باشند.</p>`;
   }
   h += demandBox();
   return h;
@@ -444,6 +458,19 @@ async function invoiceImage(inv) {
   });
   for (const it of items) if (it.photo) ph[it.photo] = await loadImg(urls.get(it.photo));
   return renderInvoice({ ...inv, items }, { ...(S.settings.brand || {}) }, logo, id => ph[id] || null);
+}
+// Decision 37: the piece certificate, shown like an invoice (same share and print buttons).
+async function showCertificate(d) {
+  const at = new Date(), no = certNumber(d, at);
+  openSheet(`<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button><span class="sec">شناسنامهٔ قطعه</span></div><div class="inv-wait">در حال ساخت…</div>`);
+  const logo = await loadImg('brand/logo-sun.png'), photo = d.photos && d.photos[0] ? await loadImg(urls.get(d.photos[0])) : null;
+  const col = collectionOf(S.settings, d.collection);
+  const cv = await renderCertificate(d, { collection: col ? col.name : '', weightShown: supplierOf(S.settings, d.material) === 'self', care: (S.settings.brand || {}).care, at }, logo, photo);
+  S.preview = { inv: { no }, cv };
+  $('#sheet .panel').innerHTML = `<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button><span class="sec">شناسنامهٔ قطعه</span></div>
+    <img class="inv-img" src="${cv.toDataURL('image/png')}" alt="شناسنامهٔ قطعه">
+    <div class="ed-foot"><button class="btn ghost" data-iprint>چاپ یا PDF</button><button class="btn" data-ishare>ارسال یا ذخیره</button></div>`;
+  logEvent(`شناسنامهٔ «${d.title || d.sub || 'قطعه'}» را ساخت`);
 }
 async function showInvoice(id) {
   const inv = S.invoices.find(i => i.id === id);
@@ -619,7 +646,7 @@ function drawCustomer() {
   }
   h += `<div class="stitle">اطلاعات</div><div class="group">${tf('name', 'نام', 'نام و نام خانوادگی')}${tf('phone', 'تلفن', '۰۹۱۲…', 'inputmode="tel"')}${tf('insta', 'اینستاگرام', 'آیدی، بدون @')}
     ${tf('city', 'شهر', 'اختیاری')}${tf('address', 'آدرس', 'برای ارسال')}${tf('note', 'یادداشت', 'سایز انگشت، سلیقه، مناسبت…')}</div>
-    <p class="foot">روی هر دو گوشی دیده می‌شود؛ فقط در حساب سین ژین.</p>
+    <p class="foot">روی هر دو گوشی دیده می‌شود؛ فقط در حساب سین‌ژین.</p>
     <div class="ed-foot">${edit && !S.invoices.some(i => i.customerId === d.id) && !S.orders.some(o => o.customerId === d.id) ? '<button class="btn ghost danger" data-cdel>حذف</button>' : ''}<button class="btn" data-csave>ذخیره</button></div>`;
   $('#sheet .panel').innerHTML = h;
 }
@@ -679,7 +706,7 @@ function drawOrder() {
       <div class="cell"><span>${d.stage === 'ready' || d.stage === 'done' ? 'قیمت نهایی (وزن واقعی)' : 'قیمت برآوردی'}</span><b class="amt">${iso(fmt(r.final))}</b></div>`;
     if (!inv && d.stage === 'request' && dep) {
       h += `<label class="cell"><span>بیعانه</span><input class="bare" data-onum="deposit" inputmode="numeric" placeholder="${fmt(dep.value)}" value="${d.deposit ? fmt(d.deposit) : ''}"><em class="u">تومان</em></label></div>
-        <p class="foot">${say(`پیشنهاد ${plain(dep.value)} تومان: بیشترِ نصف قیمت (${plain(dep.half)}) و هزینهٔ ساخت (${plain(dep.cost)})، تا اگر مشتری بعد از شروع ساخت انصراف داد، سین ژین ضرر نکند.`)}</p>`;
+        <p class="foot">${say(`پیشنهاد ${plain(dep.value)} تومان: بیشترِ نصف قیمت (${plain(dep.half)}) و هزینهٔ ساخت (${plain(dep.cost)})، تا اگر مشتری بعد از شروع ساخت انصراف داد، سین‌ژین ضرر نکند.`)}</p>`;
     } else if (t) {
       h += `<div class="cell"><span>دریافت‌شده</span><b class="amt">${iso(fmt(t.paid))}</b></div>${t.remaining ? `<div class="cell"><span>مانده</span><b class="amt">${iso(fmt(Math.max(0, r.final - t.paid)))}</b></div>` : ''}</div>`;
     } else h += `</div>`;
@@ -962,7 +989,7 @@ function pushBox() {
   const row = st === 'on' ? `<div class="cell"><span class="c-main"><b>خبرها روی این گوشی روشن است</b><small>سفارش و فیش تازهٔ سایت، حتی وقتی اپ بسته است</small></span><button class="pill" data-pushtest ${busy ? 'disabled' : ''}>آزمایش</button></div>
       <button class="cell danger-row" data-pushoff><span>خاموش کردن خبرها روی این گوشی</span></button>`
     : st === 'install' ? `<div class="cell col"><span class="c-main"><b>اول اپ را به صفحهٔ اصلی اضافه کنید</b><small>در Safari دکمهٔ اشتراک ← «Add to Home Screen»، بعد اپ را از صفحهٔ اصلی باز کنید و همین‌جا را بزنید. (iOS ۱۶٫۴ یا جدیدتر)</small></span></div>`
-    : st === 'denied' ? `<div class="cell col"><span class="c-main"><b>اجازهٔ خبر داده نشده</b><small>${isIOS() ? 'تنظیمات آیفون ← Notifications ← سین ژین ← Allow Notifications' : 'در تنظیمات مرورگر، اجازهٔ Notifications این سایت را بدهید'}؛ بعد دوباره همین‌جا را بزنید.</small></span></div>`
+    : st === 'denied' ? `<div class="cell col"><span class="c-main"><b>اجازهٔ خبر داده نشده</b><small>${isIOS() ? 'تنظیمات آیفون ← Notifications ← سین‌ژین ← Allow Notifications' : 'در تنظیمات مرورگر، اجازهٔ Notifications این سایت را بدهید'}؛ بعد دوباره همین‌جا را بزنید.</small></span></div>`
     : st === 'unsupported' ? `<div class="cell"><span class="sec">این مرورگر خبر (Push) را پشتیبانی نمی‌کند.</span></div>`
     : st === 'loading' ? `<div class="cell"><span class="sec">…</span></div>`
     : `<button class="cell" data-pushon ${busy ? 'disabled' : ''}><span class="c-main"><b>${busy ? 'در حال روشن کردن…' : 'روشن کردن خبرها روی این گوشی'}</b><small>تا سفارش یا فیشی از سایت برسد، گوشی خبر می‌دهد</small></span>${svg('chev')}</button>`;
@@ -980,7 +1007,7 @@ function shopAccountsBox() {
   return `<div class="stitle">حساب‌های مشتری</div><div class="group enter">${rows}</div>
     <p class="foot">اگر مشتری رمزش را فراموش کرد: «رمز موقت» را بزنید و پیام را برایش بفرستید. بعد از ورود، خودش رمز را عوض می‌کند.</p>`;
 }
-const shopTmpMessage = t => `سلام، رمز موقت حساب شما در سایت سین ژین: ${t.pass}\nبا شمارهٔ ${t.phone} و همین رمز وارد شوید و از «حساب کاربری» ← «تغییر رمز» رمز تازه بگذارید.`;
+const shopTmpMessage = t => `سلام، رمز موقت حساب شما در سایت سین‌ژین: ${t.pass}\nبا شمارهٔ ${t.phone} و همین رمز وارد شوید و از «حساب کاربری» ← «تغییر رمز» رمز تازه بگذارید.`;
 
 function viewSettings() {
   const st = S.settings;
@@ -1025,6 +1052,7 @@ function viewSettings() {
   h += `<h2 class="sgroup">سایت و فروشگاه</h2>`;
   h += collectionsBox();
   h += payBox();
+  h += policyBox();
   if (Y.key) { h += pushBox(); h += shopAccountsBox(); }
   const siteN = S.products.filter(p => p.onSite), siteGaps = siteN.filter(p => siteMissing(p, S.settings).length).length;
   h += `<div class="stitle">کاتالوگ سایت</div><div class="group enter"><button class="cell" data-sitecat ${siteN.length ? '' : 'disabled'}><span class="c-main"><b>خروجی کاتالوگ سایت</b>
@@ -1034,7 +1062,7 @@ function viewSettings() {
   const B = st.brand || {};
   h += `<div class="stitle">روی فاکتور</div><div class="group enter">
     ${['instagram:اینستاگرام:seenzhin', 'phone:تلفن:۰۹۱۲…', 'thanks:پیام پایانی:از انتخاب شما سپاسگزاریم', 'care:نکتهٔ نگهداری:دور از رطوبت و عطر نگه دارید'].map(x => { const [k, l, ph] = x.split(':'); return `<label class="cell"><span>${l}</span><input class="bare txt" data-brand="${k}" placeholder="${ph}" value="${esc(B[k] || '')}"></label>`; }).join('')}
-  </div><p class="foot">روی هر فاکتور چاپ می‌شوند؛ لوگوی رسمی سین ژین همیشه بالای فاکتور است.</p>`;
+  </div><p class="foot">روی هر فاکتور چاپ می‌شوند؛ لوگوی رسمی سین‌ژین همیشه بالای فاکتور است.</p>`;
   if (Y.key) {
     const when = Y.last ? new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit' }).format(new Date(Y.last)) : '';
     const st = Y.status === 'syncing' ? 'در حال همگام‌سازی…' : Y.status === 'error' ? Y.error : when ? `آخرین همگام‌سازی ساعت ${when}` : '';
@@ -1197,7 +1225,7 @@ function priceStory(d, r) {
   h += `<div class="ps"><p class="ps-t">مشخصات</p>
     ${row('محصول', esc([catOf(d.cat) && catOf(d.cat).name, d.sub].filter(Boolean).join('، ')))}
     ${row('سطح کار', lv ? lv.name : '—', lv ? esc(lv.hint) : '')}
-    ${row('فلز', mt ? mt.name : '—', self ? 'خود سین ژین تأمین می‌کند' : supplierOf(st, d.material) === 'workshop' ? 'کارگاه تأمین می‌کند؛ داخل هزینهٔ ساخت' : '')}
+    ${row('فلز', mt ? mt.name : '—', self ? 'خود سین‌ژین تأمین می‌کند' : supplierOf(st, d.material) === 'workshop' ? 'کارگاه تأمین می‌کند؛ داخل هزینهٔ ساخت' : '')}
     ${self && d.weight ? row('وزن', `${iso(fmtDec(d.weight))} گرم`) : ''}
     ${self && g ? row('قیمت روز هر گرم', n(g), st.pricesAt && st.pricesAt[d.material] ? `به‌روز شده ${new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric', month: 'long' }).format(new Date(st.pricesAt[d.material]))}` : '') : ''}
     ${row('سنگ و قطعه‌ها', d.stone ? n(d.stone) : 'ندارد')}
@@ -1244,7 +1272,29 @@ function optionsBox(d, r) {
     ${sz.length ? `<div class="cell col"><span class="sec">آماده کدام است؟ بقیه «ساخته می‌شود» و زمان آماده‌سازی می‌گیرند.</span>
       <div class="chips wrap">${sz.map(s => `<button class="chip ${s.ready ? 'on' : ''}" data-sizeready="${esc(s.v)}" aria-pressed="${s.ready}"><span>${esc(faDigits(s.v))}، ${s.ready ? 'آماده' : 'ساخته می‌شود'}</span></button>`).join('')}</div></div>` : ''}
   </div>`;
+  // Decision 37: sales role (never changes the price), size and clasp shown on the site's product page.
+  const jew = d.cat === 'jewelry', panel = formulaOf(d) === 'panel';
+  h += `<div class="stitle">مشخصات و نقش فروش</div><div class="group">
+    <label class="cell"><span class="c-main"><b>نقش فروش</b><small>${d.role ? say(ROLES.find(x => x.id === d.role).hint) : 'به قیمت دست نمی‌زند؛ برای ترتیب سایت و تحلیل'}</small></span>
+      <select class="bare" data-pfield="role"><option value="">بدون نقش</option>${ROLES.map(x => `<option value="${x.id}" ${d.role === x.id ? 'selected' : ''}>${x.name}</option>`).join('')}</select></label>
+    ${panel ? `<div class="cell"><span class="c-main"><b>اندازه</b><small>${d.w && d.h ? say(`از عرض و ارتفاع: ${d.w} × ${d.h} سانتی‌متر`) : 'عرض و ارتفاع را در «هزینه‌ها» بنویسید'}</small></span></div>`
+      : `<label class="cell col pf"><span class="c-main"><b>اندازه</b><small>اختیاری؛ همان‌طور که مشتری می‌فهمد</small></span>
+      <input class="bare txt" data-text="dims" placeholder="${jew ? 'مثلاً ارتفاع ۳ سانتی‌متر' : 'مثلاً ۲۰ × ۳۰ سانتی‌متر'}" value="${esc(d.dims || '')}"></label>`}
+    ${jew ? `<label class="cell col pf"><span class="c-main"><b>نوع اتصال</b><small>اختیاری</small></span>
+      <input class="bare txt" data-text="clasp" placeholder="مثلاً قفل میخی، قلاب، زنجیر ۴۵ سانتی‌متر" value="${esc(d.clasp || '')}"></label>` : ''}
+  </div>`;
   return h;
+}
+// Decision 37: shipping, exchange, after-sale services and packaging. Drafts to start from; a part reaches the site
+// only when switched on, so the site never promises something Servin does not do.
+function policyBox() {
+  const P = S.settings.policy || {};
+  return `<div class="stitle">ارسال، تعویض و خدمات</div><div class="group enter">
+    ${POLICY_PARTS.map(x => { const v = P[x.id] || {}, on = !!v.on;
+      return `<div class="cell col pol"><button class="cell bare-cell" data-polon="${x.id}" role="switch" aria-checked="${on}"><span class="c-main"><b>${x.name}</b>
+        <small>${on ? 'روی سایت است' : v.text != null ? 'فقط داخل اپ' : 'پیش‌نویس؛ اگر درست است روشن کنید'}</small></span><i class="sw ${on ? 'on' : ''}"></i></button>
+        <textarea class="bare txt" data-poltext="${x.id}" rows="4" aria-label="متن ${x.name}">${esc(v.text != null ? v.text : x.draft)}</textarea></div>`; }).join('')}</div>
+    <p class="foot">متن‌ها پیش‌نویس‌اند. هر بخش را فقط وقتی روشن کنید که واقعاً همین کار را می‌کنید؛ روشن‌ها در صفحهٔ هر قطعه در سایت دیده می‌شوند.</p>`;
 }
 // Settings: collections (name, short text, live or «به‌زودی») and the preparation time shown before payment.
 function collectionsBox() {
@@ -1387,7 +1437,7 @@ function summary(d, r) {
   h += `<div class="stitle">ویرایش</div><div class="group">${rows.map(([s, k, v]) => `<button class="cell" data-step="${s}"><span>${k}</span><span class="sec val">${say(v)}</span>${svg('chev')}</button>`).join('')}
     <label class="cell"><span class="c-main"><span>قیمت نهایی دستی</span><small>اختیاری؛ جای قیمت فرمول</small></span><input class="bare" data-num="finalPrice" inputmode="numeric" placeholder="${formula ? fmt(formula) : 'مثل فرمول'}" value="${d.finalPrice ? fmt(d.finalPrice) : ''}"><em class="u">تومان</em></label>
     ${d.finalPrice ? `<button class="cell" data-clearfinal><span class="sec">برگشت به قیمت فرمول${formula ? say(` (${plain(formula)} تومان)`) : ''}</span></button>` : ''}</div>`;
-  if (S.ed.more && S.ed.edit && !S.ed.order) h += `<div class="group more-menu"><button class="cell" data-dup><span>محصول مشابه</span><small class="sec">همین مشخصات، محصول تازه</small></button><button class="cell danger" data-del><span>حذف این محصول</span></button></div>`;
+  if (S.ed.more && S.ed.edit && !S.ed.order) h += `<div class="group more-menu"><button class="cell" data-cert><span>شناسنامهٔ قطعه</span><small class="sec">کارت داخل بسته، برای چاپ یا ارسال</small></button><button class="cell" data-dup><span>محصول مشابه</span><small class="sec">همین مشخصات، محصول تازه</small></button><button class="cell danger" data-del><span>حذف این محصول</span></button></div>`;
   return h + `<div class="ed-foot">${footFor(d, r)}</div>`;
 }
 // One main button: «ذخیره» when something changed, otherwise «فاکتور فروش»; the rest under «بیشتر».
@@ -1492,7 +1542,7 @@ async function importAll(file) {
     for (const k of ['invoices', 'customers', 'orders', 'expenses', 'requests']) if (data[k]) { await db.clear(k); await db.putMany(k, data[k]); }
     await db.set('settings', data.settings);
     location.reload();
-  } catch { island('این فایل پشتیبان سین ژین نیست'); }
+  } catch { island('این فایل پشتیبان سین‌ژین نیست'); }
 }
 
 // ---------- events ----------
@@ -1594,6 +1644,13 @@ function bind() {
     if (ds.who) { S.who = ds.who; await db.set('who', ds.who); render(); return island(`این گوشی: ${WHO[ds.who]}`); }
     if ('logall' in ds) { S.logAll = true; return render(); }
     if ('signout' in ds) { if (confirm('از حساب مشترک روی این گوشی خارج شوید؟ داده‌ها پاک نمی‌شوند.')) { await sync.signOut(); render(); } return; }
+    if (ds.polon) {
+      const part = POLICY_PARTS.find(x => x.id === ds.polon); if (!part) return;
+      const P = S.settings.policy ||= {}, x = P[part.id] ||= { text: part.draft, on: false };
+      if (x.text == null || !String(x.text).trim()) x.text = part.draft;
+      x.on = !x.on; await saveSettings(); logEvent(`«${part.name}» را ${x.on ? 'روی سایت گذاشت' : 'از سایت برداشت'}`); render();
+      return island(x.on ? 'روی سایت می‌آید' : 'از سایت برداشته شد');
+    }
     if ('colnew' in ds) {
       const name = prompt('نام مجموعه (مثلاً آشنا):'); const c = newCollection(name, S.settings.collections); if (!c) return;
       (S.settings.collections ||= []).push(c); await saveSettings(); logEvent(`مجموعهٔ «${c.name}» را ساخت`); render(); return island('مجموعه ساخته شد');
@@ -1737,6 +1794,7 @@ function bind() {
       return drawEditor();
     }
     if ('save' in ds) return save();
+    if ('cert' in ds && S.ed) { const d = { ...S.ed.d }; S.ed.more = false; return showCertificate(d); }
     if ('del' in ds) {
       const undo = await snap({ products: [d.id], photos: d.photos });
       for (const ph of d.photos) { await db.del('photos', ph); urls.delete(ph); }
@@ -1760,6 +1818,11 @@ function bind() {
       const c = collectionOf(S.settings, el.dataset.colname || el.dataset.coldesc); if (!c) return;
       if (el.dataset.colname) c.name = el.value.slice(0, 40); else c.desc = el.value.slice(0, 300);
       clearTimeout(pendingSetting.c); pendingSetting.c = setTimeout(saveSettings, 700); return;
+    }
+    if (el.dataset.poltext) {
+      const P = S.settings.policy ||= {}, x = P[el.dataset.poltext] ||= { text: '', on: false };
+      x.text = el.value.slice(0, 600);
+      clearTimeout(pendingSetting.pol); pendingSetting.pol = setTimeout(saveSettings, 700); return;
     }
     if (el.dataset.paytext) {
       const sh = S.settings.shop ||= {}, k = el.dataset.paytext;
@@ -1818,6 +1881,7 @@ function bind() {
   document.addEventListener('change', async e => {
     const el = e.target;
     if ('pcoll' in el.dataset && S.ed) { S.ed.d.collection = el.value || null; return refreshFoot(); }
+    if (el.dataset.pfield && S.ed) { S.ed.d[el.dataset.pfield] = el.value || null; refreshFoot(); return drawEditor(); }
     if ('photo' in el.dataset && el.files.length && S.ed) {
       for (const f of el.files) {
         try { const blob = await compress(f), id = uid(); await db.put('photos', { id, blob }); urls.set(id, URL.createObjectURL(blob)); S.ed.d.photos.push(id); S.ed.d._added.push(id); }

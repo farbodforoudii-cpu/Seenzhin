@@ -15,8 +15,8 @@ const fromApp = siteCatalog([{ id: 'a', cat: 'jewelry', sub: 'گوشواره', l
   title: 'شکوفه', desc: 'دست‌ساز', photos: ['x.jpg'], onSite: true, approved: { price: 12000000 } }], st, () => ({ left: 1 }));
 const n0 = normalize({ items: fromApp });
 assert.equal(n0.length, 1);
-assert.deepEqual({ ...n0[0], order: undefined }, { id: 'a', title: 'شکوفه', desc: 'دست‌ساز', category: 'جواهرات', type: 'گوشواره', material: 'نقره',
-  weight: 8, price: 12000000, availability: 'available', photos: ['x.jpg'], small: ['x.jpg'], order: undefined, collection: '', single: null, sizes: [] });
+assert.deepEqual({ ...n0[0], order: undefined }, { id: 'a', title: 'شکوفه', desc: 'دست‌ساز', category: 'گوشواره', type: 'گوشواره', material: 'نقره',
+  weight: 8, price: 12000000, availability: 'available', photos: ['x.jpg'], small: ['x.jpg'], order: undefined, collection: '', single: null, sizes: [], role: '', dims: '', clasp: '' });
 
 // The exported file (contract v1): photos as { id, data }, later { id, url }.
 const file = catalogFile(fromApp, { 'x.jpg': 'data:image/jpeg;base64,AAAA' }, new Date('2026-11-28T09:00:00Z'));
@@ -140,7 +140,7 @@ console.log('site core ok');
   assert.ok(h.includes('<meta property="og:image" content="https://example.org/site/img/p/1.jpg">'));
   assert.ok(h.includes('<meta property="og:url" content="https://example.org/site/p/ab-1.html">'));
   assert.ok(h.includes('<meta property="og:type" content="product">'));
-  assert.ok(h.includes('<title>انگشتر &lt;b&gt;&quot;$&amp;&quot;&lt;/b&gt; — انگشتر، نقرهٔ ۹۲۵ | سین ژین</title>'));
+  assert.ok(h.includes('<title>انگشتر &lt;b&gt;&quot;$&amp;&quot;&lt;/b&gt; — انگشتر، نقرهٔ ۹۲۵ | سین‌ژین</title>'));
   assert.ok(!h.includes('<b>"'), 'title must be escaped everywhere');
   assert.ok(h.includes('<body data-product="ab-1">'));
   assert.ok(h.includes('href="p/ab-1.html#app"'), 'skip link stays on the page despite <base>');
@@ -187,7 +187,11 @@ console.log('site core ok');
   assert.deepEqual(items[3].sizes, [{ v: '52', ready: true }, { v: '56', ready: false }], 'empty sizes dropped');
   assert.equal(items[4].single, null); assert.deepEqual(items[4].sizes, []);
   assert.deepEqual(extrasOf({ collections: [{ id: 'ashna', name: ' آشنا ', status: 'x' }, { name: 'بی‌شناسه' }], prep: { min: 0 } }),
-    { collections: [{ id: 'ashna', name: 'آشنا', desc: '', status: 'live' }], prep: { min: 10, max: 14 } });
+    { collections: [{ id: 'ashna', name: 'آشنا', desc: '', status: 'live' }], prep: { min: 10, max: 14 }, policy: {} });
+  // Decision 37: only known policy texts, trimmed; empty or foreign keys are dropped.
+  assert.deepEqual(extrasOf({ policy: { shipping: ' ارسال پیشتاز ', exchange: '', secret: 'x' } }).policy, { shipping: 'ارسال پیشتاز' });
+  assert.deepEqual(specs({ category: 'گوشواره', type: 'گوشواره', dims: '2 × 3 سانتی‌متر', clasp: 'قفل میخی' }),
+    [['دسته', 'گوشواره'], ['اندازه', '۲ × ۳ سانتی‌متر'], ['نوع اتصال', 'قفل میخی']]);
   assert.equal(prepText({ min: 10, max: 14 }), 'آماده‌سازی ۱۰ تا ۱۴ روز کاری');
   let c = choiceOf(items[0], { kind: 'single' });
   assert.deepEqual([c.kind, c.price, c.made, c.needSize, c.label], ['single', 6050000, false, false, 'لنگهٔ تک']);

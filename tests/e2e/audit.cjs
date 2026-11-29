@@ -50,9 +50,10 @@ const sheetShot = async (pg, name) => { await pg.waitForTimeout(450); await chec
         collections: [{ id: 'ashna', name: 'آشنا', desc: 'نقره‌هایی که آشنا به نظر می‌رسند.', status: 'live' }, { id: 'nx', name: 'مجموعهٔ تازه', desc: '', status: 'soon' }], prep: { min: 10, max: 14 },
         shop: { open: true, card: '4111111111111111', sheba: 'IR062960000000100324200001', holder: 'نام آزمایشی', bank: 'ملت', shipTehran: 150000, shipOther: 250000, freeOver: 30000000 } }, 'settings');
       const P = [
-        { id: 'p1', title: 'انگشتر موج', cat: 'jewelry', sub: 'انگشتر', level: 'designed', material: 'silver', weight: 12, invoice: 1500000, photos: ['ph1', 'ph3'], approved: { price: 7900000, at: now }, onSite: true, collection: 'ashna', sizes: [{ v: '52', ready: true }, { v: '56', ready: false }], stock: 2, stockAt: 0, desc: 'انگشتر نقرهٔ دست‌ساز با موج' },
+        { id: 'p1', title: 'انگشتر موج', role: 'signature', dims: 'پهنای ۸ میلی‌متر', cat: 'jewelry', sub: 'انگشتر', level: 'designed', material: 'silver', weight: 12, invoice: 1500000, photos: ['ph1', 'ph3'], approved: { price: 7900000, at: now }, onSite: true, collection: 'ashna', sizes: [{ v: '52', ready: true }, { v: '56', ready: false }], stock: 2, stockAt: 0, desc: 'انگشتر نقرهٔ دست‌ساز با موج' },
         { id: 'p2', title: 'تندیس رقصنده', cat: 'statue', sub: 'تندیس', level: 'special', material: 'bronze', invoice: 12000000, photos: ['ph2'], approved: { price: 36000000, at: now }, stock: 1, stockAt: 0 },
-        { id: 'p4', title: 'گوشوارهٔ قطره', cat: 'jewelry', sub: 'گوشواره', level: 'simple', material: 'silver', weight: 6, invoice: 600000, photos: ['ph3'], approved: { price: 2900000, at: now }, single: 1600000, onSite: true, collection: 'ashna', stock: 3, stockAt: 0 },
+        { id: 'p4', title: 'گوشوارهٔ قطره', role: 'entry', clasp: 'قفل میخی', cat: 'jewelry', sub: 'گوشواره', level: 'simple', material: 'silver', weight: 6, invoice: 600000, photos: ['ph3'], approved: { price: 2900000, at: now }, single: 1600000, onSite: true, collection: 'ashna', stock: 3, stockAt: 0 },
+        { id: 'p5', title: 'گل‌سینهٔ قدیمی', cat: 'jewelry', sub: 'سنجاق', level: 'simple', material: 'silver', weight: 9, invoice: 700000, photos: [], approved: { price: 3900000, at: now } },
         { id: 'p3', title: 'تابلوی باغ', cat: 'panel', sub: 'متوسط', level: 'designed', material: 'silver', weight: 40, invoice: null, w: 30, h: 40, photos: [], approved: null },
       ];
       for (const [i, p] of P.entries()) await put('products', Object.assign({ note: '', stone: null, createdAt: now - 20 * day - i * 1000, updatedAt: now }, p));
@@ -83,7 +84,13 @@ const sheetShot = async (pg, name) => { await pg.waitForTimeout(450); await chec
     await pg.click('[data-soview="o1"]'); await sheetShot(pg, `${tag}-8-siteorder`); await pg.click('#sheet [data-back]');
     await pg.click('[data-rview="r1"]').catch(() => {}); await sheetShot(pg, `${tag}-9-request`); await pg.click('#sheet [data-back]').catch(() => {});
     await pg.click('[data-tab="home"]'); await pg.waitForTimeout(300);
-    await pg.click('[data-edit="p1"]'); await sheetShot(pg, `${tag}-10-product`); await pg.click('#sheet [data-back]');
+    await pg.click('[data-edit="p1"]'); await sheetShot(pg, `${tag}-10-product`);
+    // Decision 37: the piece certificate from «بیشتر».
+    await pg.click('#sheet [data-more]'); await pg.click('#sheet [data-cert]'); await pg.waitForSelector('#sheet .inv-img', { timeout: 8000 }); await sheetShot(pg, `${tag}-11-certificate`);
+    await pg.click('#sheet [data-back]').catch(() => {}); await pg.waitForTimeout(300); await pg.click('#sheet [data-back]').catch(() => {});
+    // «سنجاق» became «گل‌سینه» once (decision 37).
+    const sub5 = await pg.evaluate(() => new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => { const g = q.result.transaction('products').objectStore('products').get('p5'); g.onsuccess = () => r(g.result && g.result.sub); }; }));
+    if (sub5 !== 'گل‌سینه') issues.push(`${tag}: old type not renamed (${sub5})`);
     await ctx.close();
   }
   await b.close();

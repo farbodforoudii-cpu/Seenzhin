@@ -1,6 +1,6 @@
 // What the Seenzhin website may show. Only products marked «روی سایت نشان بده», and only public fields:
 // never making cost, factors, workshop numbers or anything about customers.
-import { price, catOf, matOf, supplierOf } from './model.js';
+import { price, catOf, matOf, supplierOf, subOf } from './model.js';
 import { siteOptions, siteExtras } from './shopopts.js';
 
 // What a product still needs before it looks right on the site (shown under the switch).
@@ -13,14 +13,24 @@ export function siteMissing(p, st) {
   return out;
 }
 
+// Jewelry first (decision 37): on the site each kind of jewel is its own category (انگشتر، گوشواره…);
+// panels, sculptures and crafts share one category «برای فضا», with their app category as the type.
+export const SPACE = 'برای فضا';
+export function siteKind(cat, sub) {
+  if (!cat) return { category: '', type: sub || '' };
+  if (cat.id === 'jewelry') return { category: sub || cat.name, type: sub || '' };
+  return { category: SPACE, type: cat.name };
+}
+
 // The public catalog. `unitsOf(p)` gives ready pieces; none ready → «سفارشی» (made to order) instead of hidden.
 export function siteCatalog(products, st, unitsOf) {
   return products.filter(p => p.onSite).map(p => {
-    const cat = catOf(p.cat), mt = matOf(p.material), u = unitsOf(p);
+    const cat = catOf(p.cat), mt = matOf(p.material), u = unitsOf(p), sub = subOf(p);
     const own = supplierOf(st, p.material) === 'self';
+    const { category, type } = siteKind(cat, sub);
     return {
-      id: p.id, title: p.title || p.sub || '', desc: p.desc || '',
-      category: cat ? cat.name : '', type: p.sub || '', material: mt && p.material !== 'none' ? mt.name : '',
+      id: p.id, title: p.title || sub || '', desc: p.desc || '',
+      category, type, material: mt && p.material !== 'none' ? mt.name : '',
       weight: own && p.weight ? p.weight : null,
       price: p.approved ? p.approved.price : price(p, st).final,
       availability: u.left > 0 ? 'available' : 'made-to-order',

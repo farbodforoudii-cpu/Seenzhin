@@ -112,6 +112,8 @@ main > .lead { margin-bottom: 8px; }
 .hero { display: grid; align-items: center; gap: 12px; min-height: min(660px, calc(100svh - 110px)); }
 .hero h1 { font-size: clamp(2.6rem, 1.1rem + 6.6vw, 5.8rem); font-weight: 200; line-height: 1.15; }
 .hero .lead { margin-top: 24px; }
+.hero h1[dir="ltr"] { text-align: right; font-size: clamp(2.2rem, 1rem + 5.4vw, 4.8rem); line-height: 1.1; letter-spacing: -.01em; }
+.eyebrow { margin: 0 0 14px; text-align: right; font-size: .78rem; letter-spacing: .18em; text-transform: uppercase; color: var(--gold); }
 .hero-art { order: -1; justify-self: center; width: min(62vw, 260px); }
 @media (min-width: 760px) {
   .hero { grid-template-columns: 1.3fr 1fr; gap: 40px; }
@@ -125,7 +127,7 @@ main > .lead { margin-bottom: 8px; }
   100% { clip-path: inset(0 0 0 0); transform: none; opacity: 1; }
 }
 .hero-text > * { animation: rise .9s var(--ease) both; }
-.hero-text > :nth-child(2) { animation-delay: .15s; } .hero-text > :nth-child(3) { animation-delay: .3s; }
+.hero-text > :nth-child(2) { animation-delay: .1s; } .hero-text > :nth-child(3) { animation-delay: .2s; } .hero-text > :nth-child(4) { animation-delay: .3s; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 
 .closing { padding-top: clamp(40px, 6vw, 72px); border-top: 1px solid var(--line); display: grid; justify-items: start; gap: 12px; }

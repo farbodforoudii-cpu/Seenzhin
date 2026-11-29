@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { singleSuggest, parseSizes, sizesText, newCollection, siteOptions, siteExtras, isEarring, DEFAULT_PREP } from '../js/shopopts.js';
+import { singleSuggest, parseSizes, sizesText, newCollection, siteOptions, siteExtras, isEarring, DEFAULT_PREP, POLICY_PARTS } from '../js/shopopts.js';
 
 assert.equal(singleSuggest(11000000), 6050000);
 assert.equal(singleSuggest(7300000), 4000000);
@@ -21,7 +21,12 @@ assert.ok(isEarring({ sub: 'گوشواره' })); assert.ok(!isEarring({ sub: 'ا
 assert.deepEqual(siteOptions({ sub: 'گوشواره', single: 6000000, collection: 'c1', sizes: [{ v: '1', ready: 1 }], cost: 5 }, st),
   { collection: 'c1', single: 6000000, sizes: [{ v: '1', ready: true }] });
 assert.deepEqual(siteOptions({ sub: 'انگشتر', single: 6000000, collection: 'gone' }, st), {}, 'single only for earrings; unknown collection dropped');
-assert.deepEqual(siteExtras(st), { collections: [{ id: 'c1', name: 'آشنا', desc: 'متن', status: 'soon' }], prep: { min: 7, max: 10 } });
-assert.deepEqual(siteExtras({}), { collections: [], prep: DEFAULT_PREP });
+assert.deepEqual(siteExtras(st), { collections: [{ id: 'c1', name: 'آشنا', desc: 'متن', status: 'soon' }], prep: { min: 7, max: 10 }, policy: {} });
+assert.deepEqual(siteExtras({}), { collections: [], prep: DEFAULT_PREP, policy: {} });
 assert.deepEqual(siteExtras({ prep: { min: 9, max: 3 } }).prep, DEFAULT_PREP, 'a broken range falls back to 10–14');
+// Decision 37: role, size and clasp; a panel's size from width × height; policy only when switched on.
+assert.deepEqual(siteOptions({ sub: 'انگشتر', role: 'signature', dims: '  ۲ سانتی‌متر ', clasp: 'قفل' }, st), { role: 'signature', dims: '۲ سانتی‌متر', clasp: 'قفل' });
+assert.deepEqual(siteOptions({ cat: 'panel', w: 30, h: 40.5, role: 'bogus' }, st), { dims: '۳۰ × ۴۰٫۵ سانتی‌متر' });
+assert.deepEqual(siteExtras({ policy: { shipping: { text: 'پیشتاز', on: true }, exchange: { text: 'هفت روز', on: false }, services: { on: true, text: ' ' } } }).policy, { shipping: 'پیشتاز' });
+assert.equal(POLICY_PARTS.length, 4);
 console.log('shop options ok');

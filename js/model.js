@@ -10,11 +10,23 @@ export const FORMULAS = {
 
 // What the customer sees. Each category points to one formula.
 export const CATEGORIES = [
-  { id: 'jewelry', name: 'جواهرات', formula: 'jewelry', subs: ['انگشتر', 'گردنبند', 'گوشواره', 'سنجاق'] },
+  { id: 'jewelry', name: 'جواهرات', formula: 'jewelry', subs: ['انگشتر', 'گوشواره', 'گردنبند', 'دستبند', 'گل‌سینه', 'اکسسوری'] },
   { id: 'panel', name: 'تابلوی نقره', formula: 'panel', subs: ['کوچک', 'متوسط', 'بزرگ'] },
   { id: 'statue', name: 'تندیس و مجسمه', formula: 'volume', subs: ['تندیس', 'مجسمه'] },
   { id: 'craft', name: 'دست‌سازها', formula: 'volume', subs: ['ظروف', 'اشیای دکوری', 'سایر'] },
 ];
+
+// Old type names → current (decision 37): products saved before keep working everywhere.
+export const SUB_ALIAS = { 'سنجاق': 'گل‌سینه' };
+export const subOf = p => (p && p.sub && SUB_ALIAS[p.sub]) || (p && p.sub) || null;
+
+// Sales role (decision 37): a label next to the level; it never changes the price.
+export const ROLES = [
+  { id: 'entry', name: 'شروع', hint: 'اولین خرید از سین‌ژین؛ ساده‌تر و در دسترس‌تر' },
+  { id: 'signature', name: 'امضا', hint: 'قطعه‌های اصلی و هویت‌ساز برند' },
+  { id: 'statement', name: 'شاخص', hint: 'جسور و چشمگیر، با ارزش بالاتر' },
+];
+export const roleOf = id => ROLES.find(r => r.id === id) || null;
 
 export const LEVELS = [
   { id: 'simple', name: 'ساده', hint: 'طرح ساده یا تکراری' },

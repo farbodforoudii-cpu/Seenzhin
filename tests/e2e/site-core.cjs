@@ -108,7 +108,7 @@ const sample = async pg => {
     const r0 = got[0] && got[0].p_req;
     ok(got.length === 1 && r0.type === 'custom' && r0.name === 'آزمایش' && r0.phone === '09120000000' && /طرح: گوشوارهٔ نقره/.test(r0.message), `${tag} custom: one request sent to the app`);
     const h2 = await pg.locator('.done h2').innerText();
-    ok(name === 'iphone-se' ? h2 === 'پیام آماده است' : h2 === 'درخواست به سین\u00a0ژین رسید', `${tag} custom: says whether it reached the app («${h2}»)`);
+    ok(name === 'iphone-se' ? h2 === 'پیام آماده است' : h2 === 'درخواست به سین‌ژین رسید', `${tag} custom: says whether it reached the app («${h2}»)`);
     ok(await pg.locator('.done .btn').count() >= 2, `${tag} custom: message buttons still offered`);
     await pg.click('[data-newcustom]'); await pg.click('[data-custom] button[type=submit]'); await pg.waitForSelector('.done'); await pg.waitForTimeout(300);
     ok(got.length === 1, `${tag} custom: unchanged request is not sent twice`);

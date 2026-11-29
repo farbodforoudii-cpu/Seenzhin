@@ -9,6 +9,7 @@ export function buildCatalog(src, now = new Date()) {
   const st = defaultSettings();
   if (src.suppliers) st.suppliers = { ...st.suppliers, ...src.suppliers };
   st.collections = src.collections || []; if (src.prep) st.prep = src.prep;   // decision 33
+  if (src.policy) st.policy = src.policy;   // decision 37: only the parts Servin switched on
   const invoices = (src.sales || []).map(s => ({ items: [{ productId: s.productId, qty: s.qty }], paid: !!s.paid, paidAt: s.at }));
   const units = p => unitsOf(p, invoices, inv => inv.paid);
   // Only an approved price reaches the site (decision 21: the site price changes only after Servin approves).

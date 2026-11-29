@@ -57,4 +57,4 @@ export function checkAccount(kind, f) {
 }
 
 // Message for Servin when a customer without email forgot the password (Servin sets a temporary one in the app).
-export const forgotMessage = phone => ['سلام، وقت بخیر.', 'رمز حسابم در سایت سین ژین را فراموش کرده‌ام.', phone ? `شمارهٔ حساب: ${phone}` : ''].filter(Boolean).join('\n');
+export const forgotMessage = phone => ['سلام، وقت بخیر.', 'رمز حسابم در سایت سین‌ژین را فراموش کرده‌ام.', phone ? `شمارهٔ حساب: ${phone}` : ''].filter(Boolean).join('\n');

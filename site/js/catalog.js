@@ -25,12 +25,21 @@ export function shortPrice(n) {
 export const latinDigits = s => String(s ?? '').replace(/[۰-۹]/g, d => FA.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 
 export const AVAIL = {
-  available: { name: 'موجود', hint: 'تک‌نسخه؛ آمادهٔ ارسال' },
+  available: { name: 'موجود', hint: 'آمادهٔ ارسال' },
   'made-to-order': { name: 'سفارشی', hint: 'پس از سفارش ساخته می‌شود' },
 };
 
 // Category names the app uses (model.js CATEGORIES) -> short URL slugs. Unknown names still work (slug = name).
+// Decision 37: jewelry first, one category per kind of jewel; panels, sculptures and crafts together «برای فضا».
 export const CATS = [
+  { slug: 'rings', name: 'انگشتر' },
+  { slug: 'earrings', name: 'گوشواره' },
+  { slug: 'necklaces', name: 'گردنبند' },
+  { slug: 'bracelets', name: 'دستبند' },
+  { slug: 'brooches', name: 'گل‌سینه' },
+  { slug: 'accessories', name: 'اکسسوری' },
+  { slug: 'space', name: 'برای فضا' },
+  // From before decision 37 (old links and saved catalogs still work).
   { slug: 'jewelry', name: 'جواهرات' },
   { slug: 'panel', name: 'تابلوی نقره' },
   { slug: 'statue', name: 'تندیس و مجسمه' },
@@ -78,16 +87,24 @@ export function normalize(raw) {
       collection: p.collection ? String(p.collection) : '',
       single: Number(p.single) > 0 ? Math.round(Number(p.single)) : null,
       sizes: (Array.isArray(p.sizes) ? p.sizes : []).filter(z => z && String(z.v ?? '').trim()).slice(0, 20).map(z => ({ v: String(z.v).trim().slice(0, 12), ready: !!z.ready })),
+      // Decision 37: sales role (signature pieces lead the home page), size and clasp.
+      role: ['entry', 'signature', 'statement'].includes(p.role) ? p.role : '',
+      dims: String(p.dims || '').trim().slice(0, 60),
+      clasp: String(p.clasp || '').trim().slice(0, 60),
     }));
 }
 
+export const POLICY_KEYS = ['shipping', 'exchange', 'services', 'packaging'];
 // Site-wide parts of the catalog (decision 33): collections and the preparation time (working days).
 export function extrasOf(raw) {
   const r = raw && !Array.isArray(raw) ? raw : {};
   const collections = (Array.isArray(r.collections) ? r.collections : []).filter(c => c && c.id && String(c.name || '').trim())
     .map(c => ({ id: String(c.id), name: String(c.name).trim(), desc: String(c.desc || '').trim(), status: c.status === 'soon' ? 'soon' : 'live' }));
   const min = Number(r.prep && r.prep.min), max = Number(r.prep && r.prep.max);
-  return { collections, prep: min > 0 && max >= min ? { min, max } : { min: 10, max: 14 } };
+  // Decision 37: shipping, exchange, services and packaging texts Servin switched on (absent = not promised).
+  const policy = {};
+  for (const k of POLICY_KEYS) { const s = r.policy && typeof r.policy[k] === 'string' ? r.policy[k].trim().slice(0, 600) : ''; if (s) policy[k] = s; }
+  return { collections, prep: min > 0 && max >= min ? { min, max } : { min: 10, max: 14 }, policy };
 }
 export const prepText = prep => `آماده‌سازی ${faDigits(prep.min)} تا ${faDigits(prep.max)} روز کاری`;
 
@@ -145,9 +162,11 @@ export function related(items, p, n = 4) {
 // Spec lines for the product page; only what is known.
 export function specs(p) {
   return [
-    p.category && ['دسته', p.type ? `${p.category}، ${p.type}` : p.category],
+    p.category && ['دسته', p.type && p.type !== p.category ? `${p.category}، ${p.type}` : p.category],
     p.material && ['فلز', p.material === 'نقره' ? 'نقرهٔ ۹۲۵' : p.material],
     p.weight && ['وزن تقریبی', `${iso(fmtDec(p.weight))} گرم`],
+    p.dims && ['اندازه', faDigits(p.dims)],
+    p.clasp && ['نوع اتصال', p.clasp],
   ].filter(Boolean);
 }
 
@@ -265,8 +284,8 @@ export function productPage(tpl, p, base) {
   const abs = u => base ? new URL(u, base).href : u;
   const url = abs(pageFile(p.id));
   const kind = [p.type || p.category, p.material === 'نقره' ? 'نقرهٔ ۹۲۵' : p.material].filter(Boolean).join('، ');
-  const title = `${p.title}${kind ? ' — ' + kind : ''} | سین ژین`;
-  const desc = (p.desc || `${p.title}${kind ? '، ' + kind : ''}؛ دست‌ساز سین ژین. ${AVAIL[p.availability].hint}.`).replace(/\s+/g, ' ').slice(0, 160);
+  const title = `${p.title}${kind ? ' — ' + kind : ''} | سین‌ژین`;
+  const desc = (p.desc || `${p.title}${kind ? '، ' + kind : ''}؛ دست‌ساز سین‌ژین. ${AVAIL[p.availability].hint}.`).replace(/\s+/g, ' ').slice(0, 160);
   const img = p.photos[0] ? abs(p.photos[0]) : abs('img/logo-sun.png');
   const ld = { '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.desc || undefined,
     image: p.photos.map(abs), sku: p.id, url, brand: { '@type': 'Brand', name: 'Seenzhin' }, category: p.category || undefined,
@@ -281,7 +300,7 @@ export function productPage(tpl, p, base) {
   const body = `<article class="static-p"><h1>${esc(p.title)}</h1>${kind ? `<p>${esc(kind)}</p>` : ''}`
     + (p.photos[0] ? `<img src="${esc(p.photos[0])}" alt="${esc(p.title)}" width="640">` : '')
     + `<p>${p.price ? toman(p.price) : 'قیمت: تماس بگیرید'}، ${AVAIL[p.availability].name}</p>`
-    + (p.desc ? `<p>${esc(p.desc)}</p>` : '') + `<p><a href="#/shop">همهٔ آثار سین ژین</a></p></article>`;
+    + (p.desc ? `<p>${esc(p.desc)}</p>` : '') + `<p><a href="#/shop">همهٔ قطعه‌های سین‌ژین</a></p></article>`;
   const setMeta = (h, attr, k, v) => h.replace(new RegExp(`(<meta ${attr}="${k}" content=")[^"]*(")`), (_, a, b) => a + esc(v) + b);
   let h = tpl.replace('<meta charset="utf-8">', () => `<meta charset="utf-8">\n  ${head}`)
     .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`);

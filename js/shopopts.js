@@ -43,6 +43,27 @@ export function siteOptions(p, st) {
   if (c) out.collection = c.id;
   if (isEarring(p) && p.single > 0) out.single = Math.round(p.single);
   if (p.sizes && p.sizes.length) out.sizes = p.sizes.map(s => ({ v: String(s.v), ready: !!s.ready }));
+  // Decision 37: sales role, size and clasp (a panel's size comes from its width and height).
+  if (['entry', 'signature', 'statement'].includes(p.role)) out.role = p.role;
+  const dims = clean(p.dims, 60) || (p.w > 0 && p.h > 0 ? `${fa(p.w)} × ${fa(p.h)} سانتی‌متر` : '');
+  if (dims) out.dims = dims;
+  const clasp = clean(p.clasp, 60); if (clasp) out.clasp = clasp;
+  return out;
+}
+const clean = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+const fa = n => String(n).replace('.', '٫').replace(/\d/g, d => FA[d]);
+
+// Shipping, exchange, after-sale services and packaging (decision 37): drafts for Servin; only the parts she
+// switches on reach the site, and only promises she really keeps.
+export const POLICY_PARTS = [
+  { id: 'shipping', name: 'ارسال', draft: 'ارسال به سراسر ایران با پست پیشتاز یا پیک. قطعه‌های آماده ۲ تا ۴ روز کاری پس از تأیید پرداخت ارسال می‌شوند؛ کد رهگیری را در صفحهٔ سفارش می‌بینید.' },
+  { id: 'exchange', name: 'تعویض و بازگشت', draft: 'تا ۷ روز پس از دریافت، اگر قطعه استفاده نشده و در بستهٔ اصلی باشد، تعویض یا بازگشت ممکن است؛ هزینهٔ ارسال برگشت با خریدار است. قطعه‌های سفارشی و سایزهای ساخته‌شده برای شما تعویض نمی‌شوند، مگر ایراد ساخت داشته باشند.' },
+  { id: 'services', name: 'خدمات پس از خرید', draft: 'پولیش و تمیزکاری قطعه‌های سین‌ژین در سال اول رایگان است (هزینهٔ ارسال با خریدار). تعمیر قطعه‌های سین‌ژین با هماهنگی و برآورد هزینه انجام می‌شود.' },
+  { id: 'packaging', name: 'بسته‌بندی', draft: 'هر قطعه در جعبهٔ سین‌ژین، با کیسهٔ نگهداری، شناسنامهٔ قطعه و راهنمای نگهداری ارسال می‌شود.' },
+];
+export function sitePolicy(st) {
+  const P = (st && st.policy) || {}, out = {};
+  for (const { id } of POLICY_PARTS) { const x = P[id]; const text = x && x.on ? clean(x.text, 600) : ''; if (text) out[id] = text; }
   return out;
 }
 // Site-wide: collections (name, short text, live or «soon») and the preparation time.
@@ -51,6 +72,7 @@ export function siteExtras(st) {
   return {
     collections: ((st && st.collections) || []).map(c => ({ id: c.id, name: c.name, desc: c.desc || '', status: c.status === 'soon' ? 'soon' : 'live' })),
     prep,
+    policy: sitePolicy(st),
   };
 }
 

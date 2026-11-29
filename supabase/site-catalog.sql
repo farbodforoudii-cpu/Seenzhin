@@ -1,6 +1,7 @@
 -- App → website: the public source the site's scheduled sync reads (decision 24). Only products marked «روی سایت نشان بده»,
 -- public fields, approved price, sale counts without customers, photos; from decision 33 also collection, single earring price,
--- sizes, and the site-wide collections and preparation time.
+-- sizes, and the site-wide collections and preparation time; from decision 37 also sales role, size, clasp, panel width and
+-- height, and the shipping / exchange / services / packaging texts Servin switched on (never a draft that is off).
 create or replace function public.seenzhin_site_catalog(p_photos boolean default true)
 returns jsonb language sql stable security definer set search_path = '' as $function$
   with sp as (select '9d311a45-25c3-4c2d-8774-5e21deeba75c'::uuid as id),
@@ -39,12 +40,20 @@ returns jsonb language sql stable security definer set search_path = '' as $func
       from public.eco_items e, sp, jsonb_array_elements(coalesce(e.data->'value'->'collections', '[]'::jsonb)) c
       where e.app = 'seenzhin' and e.space_id = sp.id and e.id = 's:kv:settings'),
     'prep', (select e.data->'value'->'prep' from public.eco_items e, sp where e.app = 'seenzhin' and e.space_id = sp.id and e.id = 's:kv:settings'),
+    -- decision 37: only the policy parts that are switched on, text only
+    'policy', (select coalesce(jsonb_object_agg(k.key, left(k.value->>'text', 600)), '{}'::jsonb)
+      from public.eco_items e, sp, jsonb_each(coalesce(e.data->'value'->'policy', '{}'::jsonb)) k
+      where e.app = 'seenzhin' and e.space_id = sp.id and e.id = 's:kv:settings'
+        and k.key in ('shipping', 'exchange', 'services', 'packaging')
+        and jsonb_typeof(k.value) = 'object' and coalesce((k.value->>'on')::boolean, false)
+        and coalesce(btrim(k.value->>'text'), '') <> ''),
     'products', coalesce((select jsonb_agg(jsonb_build_object(
         'id', v->'id', 'title', v->'title', 'desc', v->'desc', 'cat', v->'cat', 'sub', v->'sub', 'material', v->'material',
         'weight', v->'weight', 'photos', v->'photos', 'onSite', true,
         'approved', case when v->'approved'->'price' is not null then jsonb_build_object('price', v->'approved'->'price') end,
         'stock', v->'stock', 'stockAt', v->'stockAt', 'status', v->'status', 'createdAt', v->'createdAt',
-        'collection', v->'collection', 'single', v->'single', 'sizes', v->'sizes')
+        'collection', v->'collection', 'single', v->'single', 'sizes', v->'sizes',
+        'role', v->'role', 'dims', v->'dims', 'clasp', v->'clasp', 'w', v->'w', 'h', v->'h')
       order by (v->>'createdAt')::numeric desc nulls last) from prod), '[]'::jsonb),
     'sales', coalesce((select jsonb_agg(jsonb_build_object('productId', pid, 'qty', qty, 'paid', paid, 'at', at)) from sales), '[]'::jsonb),
     'photos', case when p_photos then coalesce((
