@@ -12,7 +12,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => m.type() === 'error' && errors.push(m.text()));
     await pg.goto('http://localhost:8771/'); await pg.waitForTimeout(400);
     await pg.evaluate(async () => {
-      const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 6); q.onsuccess = () => r(q.result); });
+      const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 7); q.onsuccess = () => r(q.result); });
       const put = (s, o, k) => new Promise(r => { const t = db.transaction(s, 'readwrite'); k ? t.objectStore(s).put(o, k) : t.objectStore(s).put(o); t.oncomplete = r; });
       await put('kv', { prices: { silver: 150000 }, pricesAt: { silver: Date.now() }, suppliers: { silver: 'self', gold: 'self', bronze: 'workshop' },
         factors: { jewelry: { designed: 2.8 }, panel: {}, volume: {} }, markup: 2, rounding: 100000, brand: {} }, 'settings');
@@ -47,7 +47,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     // question → answered
     await pg.click('[data-sv="ord"]').catch(() => {}); await pg.waitForTimeout(300);
     await pg.click('[data-rview="r3"]'); await pg.waitForTimeout(300); await pg.click('[data-rmain="answered"]'); await pg.waitForTimeout(400);
-    const R = await pg.evaluate(() => new Promise(r => { const q = indexedDB.open('seenzhin', 6); q.onsuccess = () => { const g = q.result.transaction('requests').objectStore('requests').getAll(); g.onsuccess = () => r(Object.fromEntries(g.result.map(x => [x.id, x]))); }; }));
+    const R = await pg.evaluate(() => new Promise(r => { const q = indexedDB.open('seenzhin', 7); q.onsuccess = () => { const g = q.result.transaction('requests').objectStore('requests').getAll(); g.onsuccess = () => r(Object.fromEntries(g.result.map(x => [x.id, x]))); }; }));
     ok(R.r1.status === 'order' && R.r1.orderId && R.r2.status === 'invoice' && R.r2.invoiceId && R.r3.status === 'answered' && R.r4.status === 'spam', scheme + ': statuses ' + ['r1', 'r2', 'r3', 'r4'].map(k => R[k].status).join(','));
     ok(await pg.locator('.todo', { hasText: 'درخواست تازه' }).count() === 0, scheme + ': no new requests left');
     await ctx.close();

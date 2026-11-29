@@ -1,5 +1,5 @@
 // Seenzhin website: router, pages and events. Rules live in catalog.js (tested in Node).
-import { sendRequest } from './send.js';
+import { sendRequest, sendSignal } from './send.js';
 import {
   normalize, catalogOk, filterItems, categoriesOf, related, specs, orderMessage, customRequest, waLink, igLink, tgLink,
   parseRoute, shopHash, shortPrice, toman, esc, faDigits, fmt, fmtDec, iso, AVAIL, catName,
@@ -18,11 +18,19 @@ const store = {
 S.saved = new Set(store.get('saved', []));
 S.form = store.get('custom', {});
 
-// Demand signal (decision 21, step 5): kept on the device for now, sent to the app once the server exists.
+// Demand signal (decision 28): views, saves and questions per product reach the app's analysis.
+// Each visitor counts once per product, kind and day; nothing about the visitor is sent. Custom orders are not
+// signals here: they arrive as requests.
 function signal(type, id) {
   const q = store.get('signals', []);
   q.push({ type, id, at: Date.now() });
   store.set('signals', q.slice(-200));
+  if (!['view', 'save', 'ask'].includes(type) || S.preview) return;
+  const day = new Date().toISOString().slice(0, 10), sent = store.get('sent', {});
+  const seen = sent.day === day ? sent : { day, k: [] }, key = `${type}:${id}`;
+  if (seen.k.includes(key)) return;
+  seen.k.push(key); store.set('sent', { day, k: seen.k.slice(-500) });
+  sendSignal(S.site.signals, type, id);
 }
 
 // ---------- data ----------

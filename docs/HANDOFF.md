@@ -3,6 +3,7 @@
 اول `CLAUDE.md`، بعد `docs/DECISIONS.md` (بندهای ۱ تا ۱۶)، بعد این فایل. آنچه آنجا تصمیم شده دوباره پرسیده نشود.
 
 ## کجا هستیم
+- نسخهٔ **۳۱** و سایت روی شاخهٔ کار، منتظر «منتشر کن»: سیگنال تقاضا (بند ۲۸؛ `siteDemand` در `js/site.js`، `demandBox` در `js/app.js`، `sendSignal` در `site/js/send.js`، IndexedDB نسخهٔ ۷ با `signals`). تابع سرور اعمال شده.
 - سایت منتشر شد (۱۴۰۵/۰۹/۰۸): فرم سفارش اختصاصی به صندوق اپ وصل شد و نام «سین ژین» (بند ۲۶).
 - نسخهٔ منتشرشده: **۳۰** روی `main` (۱۴۰۵/۰۹/۰۷): ویترین فشرده‌تر (بند ۲۷).
 - نسخهٔ ۲۹: درخواست‌های سایت در اپ (بند ۲۶؛ `js/requests.js`، بخش «requests from the website» در `js/app.js`، IndexedDB نسخهٔ ۶ با `requests`). تابع سرور اعمال شده.
@@ -49,6 +50,7 @@ node tests/e2e/money.cjs               # هزینه‌ها، سود و جریا�
 TAG=after node tests/e2e/product.cjs  # صفحهٔ محصول: عکس قبل/بعد، دکمهٔ اصلی و منوی «بیشتر»
 node tests/e2e/requests.cjs            # درخواست‌های سایت: صندوق، سفارش، فاکتور، جواب، هرزنامه
 TAG=after node tests/e2e/home.cjs     # ویترین: جای اولین محصول روی گوشی
+node tests/e2e/demand.cjs              # تحلیل ← سایت، ۳۰ روز
 node tests/e2e/sync.cjs                # همگام‌سازی دو گوشی با سرور شبیه‌سازی‌شده
 node tests/e2e/site-core.cjs           # سایت: آیفون، اندروید، آیپد، لپ‌تاپ؛ همهٔ صفحه‌ها، فیلتر، گالری، فرم → /tmp/seenzhin-site-shots/
 ```

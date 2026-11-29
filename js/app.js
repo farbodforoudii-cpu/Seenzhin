@@ -7,14 +7,14 @@ import { fmt, fmtDec, iso, parseNum, esc, faDigits, short, shortParts } from './
 import { insights, suggestInvoice, marketGap, shownPrice, jobsFor } from './analysis.js';
 import { totals, nextNumber, noFa, STATUS_NAME, renderInvoice } from './invoice.js';
 import { sync } from './sync.js';
-import { siteMissing, siteCatalog, catalogFile } from './site.js';
+import { siteMissing, siteCatalog, catalogFile, siteDemand } from './site.js';
 import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct } from './requests.js';
 import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, metalBought, recurringDue } from './money.js';
 import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts } from './orders.js';
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۳۰';
+const APP_VERSION = '۳۱';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -113,6 +113,7 @@ async function load() {
   S.customers = (await db.all('customers')).sort((a, b) => b.createdAt - a.createdAt);
   S.orders = (await db.all('orders')).sort((a, b) => b.createdAt - a.createdAt);
   S.requests = await db.all('requests');
+  S.signals = await db.all('signals');
   S.expenses = (await db.all('expenses')).sort((a, b) => b.date - a.date);
   const lg = await db.get('logo');
   S.logo = lg ? URL.createObjectURL(lg) : null;
@@ -348,6 +349,7 @@ function viewAnalysis() {
       <i class="bar"><em style="width:${Math.round(c.stock / mx * 100)}%"></em></i></div>`).join('')}</div>
       <p class="foot">${say(`طول نوار = تعداد آمادهٔ هر دسته. تا امروز ${faDigits(S.products.reduce((a, p) => a + unitsFor(p).soldAll, 0))} عدد با فاکتور فروخته شده است.`)}</p>`;
   }
+  h += demandBox();
   return h;
 }
 
@@ -816,6 +818,21 @@ async function requestMain(act) {
   if (act === 'invoice') { openInvoice(null, q.productId || null, who); S.inv.fromReq = q.id; return; }
   const undo = await snap({ requests: [q.id] });
   await markRequest(q.id, act); S.req = null; closeSheet(); render(); offerUndo('علامت خورد', undo);
+}
+
+// Demand from the website (decision 28): who looked, saved and asked, against what sold, over 30 days.
+function demandBox() {
+  const sales = S.invoices.filter(i => totals(i).status === 'paid').flatMap(i => (i.items || []).filter(it => it.productId).map(it => ({ productId: it.productId, qty: it.qty || 1, at: i.paidAt || i.date })));
+  const D = siteDemand(S.products, S.signals, sales);
+  if (!D.length) return '';
+  const tot = D.reduce((a, d) => ({ view: a.view + d.view, ask: a.ask + d.ask }), { view: 0, ask: 0 });
+  const cold = D.filter(d => d.cold);
+  let h = `<div class="stitle">سایت، ۳۰ روز</div>`;
+  if (!tot.view && !tot.ask) return h + `<div class="group enter"><div class="cell col"><span class="sec">${say(`${D.length} محصول روی سایت است؛ هنوز بازدیدی ثبت نشده. هر بازدیدکننده روزی یک بار برای هر محصول شمرده می‌شود.`)}</span></div></div>`;
+  h += `<div class="group enter">${D.slice(0, 6).map(d => `<button class="cell" data-edit="${esc(d.p.id)}"><span class="c-main"><b>${esc(d.p.title || d.p.sub || 'محصول')}</b>
+    <small>${say([`${d.view} بازدید`, d.save ? `${d.save} ذخیره` : '', d.ask ? `${d.ask} پرسش` : '', `${d.sold} فروش`].filter(Boolean).join('، '))}</small></span>${d.cold ? '<span class="st st-request">پربازدید، بی‌فروش</span>' : ''}</button>`).join('')}</div>
+    <p class="foot">${say(`جمع: ${tot.view} بازدید و ${tot.ask} پرسش. هر بازدیدکننده برای هر محصول روزی یک بار شمرده می‌شود؛ چیزی از خود او ثبت نمی‌شود. «پربازدید، بی‌فروش» یعنی دست‌کم ۱۰ بازدید و هیچ فروش در ۳۰ روز${cold.length ? `؛ ${cold.length} محصول این‌طور است — قیمت، عکس یا توضیحش را بررسی کنید` : ''}.`)}</p>`;
+  return h;
 }
 
 // ---------- money: what came in, what went out, what stayed (per Jalali month) ----------

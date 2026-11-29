@@ -36,3 +36,20 @@ export function catalogFile(items, photoData, now = new Date()) {
     items: items.map(it => ({ ...it, photos: it.photos.filter(id => photoData[id]).map(id => ({ id, data: photoData[id] })) })),
   };
 }
+
+// Demand from the website (decision 28): per product on the site, over the last `days` days — how many people viewed,
+// saved and asked, and how many were sold (paid invoices). «پربازدید، بی‌فروش» = at least 10 views and no sale.
+export function siteDemand(products, signals, sales, now = new Date(), days = 30) {
+  const from = new Date(now.getTime() - (days - 1) * 864e5).toISOString().slice(0, 10);
+  const sum = {};
+  for (const s of signals) if (s.day >= from) for (const [pid, c] of Object.entries(s.counts || {})) {
+    const t = (sum[pid] ||= { view: 0, save: 0, ask: 0 });
+    t.view += c.view || 0; t.save += c.save || 0; t.ask += c.ask || 0;
+  }
+  const since = now.getTime() - days * 864e5;
+  return products.filter(p => p.onSite || sum[p.id]).map(p => {
+    const t = sum[p.id] || { view: 0, save: 0, ask: 0 };
+    const sold = sales.filter(x => x.productId === p.id && x.at >= since).reduce((a, x) => a + (x.qty || 1), 0);
+    return { p, ...t, sold, cold: t.view >= 10 && sold === 0 };
+  }).sort((a, b) => b.view - a.view || b.ask - a.ask);
+}

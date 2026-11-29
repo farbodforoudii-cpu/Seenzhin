@@ -11,3 +11,12 @@ export async function sendRequest(cfg, req, timeoutMs = 8000) {
     return res.ok;
   } catch { return false; } finally { if (timer) clearTimeout(timer); }
 }
+
+// One demand signal ({kind: view|save|ask, product}); fire and forget, never in the visitor's way.
+export function sendSignal(cfg, kind, product) {
+  if (!cfg || !cfg.url) return;
+  try {
+    fetch(cfg.url, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', ...(cfg.key ? { apikey: cfg.key } : {}) },
+      body: JSON.stringify({ p_kind: kind, p_product: product }) }).catch(() => {});
+  } catch { /* old browser */ }
+}

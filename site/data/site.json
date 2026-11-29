@@ -11,5 +11,10 @@
   "_note": "Requests from the site's forms go here (contract §2, decision 26). Empty url = message only.",
   "url": "https://paclucymaqgellnlctbv.supabase.co/rest/v1/rpc/seenzhin_site_request",
   "key": "sb_publishable_5tvhIf4YfYyzz498pwvnDA_qLXUK_hG"
+ },
+ "signals": {
+  "_note": "Demand signals (decision 28): one count per visitor, product, kind and day. Empty url = off.",
+  "url": "https://paclucymaqgellnlctbv.supabase.co/rest/v1/rpc/seenzhin_site_signal",
+  "key": "sb_publishable_5tvhIf4YfYyzz498pwvnDA_qLXUK_hG"
  }
 }

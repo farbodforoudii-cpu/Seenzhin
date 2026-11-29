@@ -20,3 +20,13 @@ const f = catalogFile(cat, { ph1: 'data:image/jpeg;base64,AAA' }, new Date('2026
 assert.deepEqual({ app: f.app, kind: f.kind, v: f.v, currency: f.currency, at: f.at }, { app: 'seenzhin', kind: 'catalog', v: 1, currency: 'IRT', at: '2026-11-28T00:00:00.000Z' });
 assert.deepEqual(f.items[0].photos, [{ id: 'ph1', data: 'data:image/jpeg;base64,AAA' }]);
 console.log('site ok');
+{
+  const { siteDemand } = await import('../js/site.js');
+  const now = new Date('2026-11-29T12:00:00Z');
+  const P = [{ id: 'a', onSite: true }, { id: 'b', onSite: true }, { id: 'c', onSite: false }];
+  const S = [{ day: '2026-11-28', counts: { a: { view: 7, ask: 1 }, b: { view: 2 } } }, { day: '2026-11-29', counts: { a: { view: 5, save: 2 } } },
+    { day: '2026-09-01', counts: { b: { view: 99 } } }];   // too old: not counted
+  const D = siteDemand(P, S, [{ productId: 'b', at: now.getTime() - 864e5, qty: 1 }], now);
+  assert.deepEqual(D.map(d => [d.p.id, d.view, d.save, d.ask, d.sold, d.cold]), [['a', 12, 2, 1, 0, true], ['b', 2, 0, 0, 1, false]]);
+  console.log('demand ok');
+}

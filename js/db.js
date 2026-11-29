@@ -1,6 +1,6 @@
 // IndexedDB: products, photos (compressed JPEG blobs), invoices, customers, orders, log and key/value settings.
 const DB_NAME = 'seenzhin';
-const VERSION = 6; // 2: invoices, 3: activity log, 4: customers and orders, 5: expenses, 6: site requests
+const VERSION = 7; // 2: invoices, 3: activity log, 4: customers and orders, 5: expenses, 6: site requests, 7: site signals
 
 let dbp = null;
 function open() {
@@ -9,7 +9,7 @@ function open() {
     const req = indexedDB.open(DB_NAME, VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      for (const s of ['products', 'photos', 'invoices', 'log', 'customers', 'orders', 'expenses', 'requests']) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
+      for (const s of ['products', 'photos', 'invoices', 'log', 'customers', 'orders', 'expenses', 'requests', 'signals']) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
       if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
     };
     req.onsuccess = () => resolve(req.result);

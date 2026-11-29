@@ -42,9 +42,10 @@ async function fingerprint(key) {
 const recId = (kind, key) => `s:${kind}:${key}`;
 // Record kind → IndexedDB store. A kind this version does not know is left on the server, untouched and unread,
 // so the next version still finds it.
-const STORE = { product: 'products', invoice: 'invoices', photo: 'photos', log: 'log', customer: 'customers', order: 'orders', expense: 'expenses', request: 'requests' };
+const STORE = { product: 'products', invoice: 'invoices', photo: 'photos', log: 'log', customer: 'customers', order: 'orders', expense: 'expenses', request: 'requests', signal: 'signals' };
+// «signal» records (site demand counts) are written only by the server; phones read them and never send them back.
 // Raised when a version learns new kinds: such phones read the whole account once more.
-const KINDS_V = 4;
+const KINDS_V = 5;
 const saveMeta = () => raw.set('syncMeta', S.meta);
 
 function track(kind, ids, deleted) {
@@ -142,7 +143,7 @@ export const sync = {
     // An older version skipped kinds it did not know (customers, orders): read everything once more.
     if (S.key && ((await db.get('syncKinds')) || 1) < KINDS_V) {
       S.cursor = null;
-      for (const r of Object.keys(S.meta.at)) if (/^s:(customer|order|expense|request):/.test(r) && !S.meta.dirty[r]) delete S.meta.at[r];
+      for (const r of Object.keys(S.meta.at)) if (/^s:(customer|order|expense|request|signal):/.test(r) && !S.meta.dirty[r]) delete S.meta.at[r];
       await raw.set('syncCursor', null); await saveMeta();
     }
     await raw.set('syncKinds', KINDS_V);

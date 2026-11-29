@@ -6,7 +6,7 @@ const OUT = process.env.OUT || '/tmp/seenzhin-site-shots/';
 require('fs').mkdirSync(OUT, { recursive: true });
 const BASE = 'http://localhost:8771/site/';
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
-const SITE = { instagram: 'example_brand', whatsapp: '09120000000', telegram: '', tagline: 'HANDCRAFTED FOR SELF & SPACE', requests: { url: 'https://requests.test/rpc', key: 'k' } };
+const SITE = { instagram: 'example_brand', whatsapp: '09120000000', telegram: '', tagline: 'HANDCRAFTED FOR SELF & SPACE', requests: { url: 'https://requests.test/rpc', key: 'k' }, signals: { url: 'https://signals.test/rpc', key: 'k' } };
 
 const DEVICES = [
   ['iphone', { ...devices['iPhone 14'] }],
@@ -31,7 +31,8 @@ const sample = async pg => {
     const pg = await ctx.newPage();
     await pg.route('**/site/data/site.json', r => r.fulfill({ json: SITE }));
     // Fake server for requests (contract §2): records what arrives; the iPhone run sees the server fail once.
-    const got = [];
+    const got = [], sig = [];
+    await pg.route('https://signals.test/rpc', r => { sig.push(JSON.parse(r.request().postData())); return r.fulfill({ json: true }); });
     await pg.route('https://requests.test/rpc', r => { got.push(JSON.parse(r.request().postData())); return r.fulfill(name === 'iphone-se' ? { status: 503, body: 'down' } : { json: { ok: true, id: 'rtest' } }); });
     await sample(pg);
     pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => m.type() === 'error' && !(name === 'iphone-se' && /status of 503/.test(m.text())) && errors.push(m.text())); // the 503 is the test's own fake outage
@@ -114,6 +115,18 @@ const sample = async pg => {
     await noOverflow('custom-done'); await shot('custom-done');
 
     for (const p of ['about', 'care', 'contact', 'p/nope', 'nope']) { await pg.goto(BASE + '#/' + p); await pg.waitForTimeout(150); await noOverflow(p); }
+    // Demand signals: a product seen twice today counts once; a question is sent once.
+    if (name === 'iphone') {
+      const pid = await pg.evaluate(async () => (await (await fetch('data/catalog.json')).json()).items[0].id);
+      const n0 = sig.length;
+      await pg.goto(BASE + '#/p/' + pid); await pg.waitForTimeout(300); await pg.goto(BASE + '#/'); await pg.waitForTimeout(150); await pg.goto(BASE + '#/p/' + pid); await pg.waitForTimeout(300);
+      const views = sig.filter(x => x.p_kind === 'view' && x.p_product === pid).length; void n0;
+      ok(views === 1, `${tag} signals: product seen twice → one view sent (${views})`);
+      const ask = pg.locator('[data-signal="ask"]:visible').first();
+      if (await ask.count()) { await ask.evaluate(a => { a.removeAttribute('target'); a.addEventListener('click', e => e.preventDefault()); }); await ask.click(); await pg.waitForTimeout(300);
+        ok(sig.some(x => x.p_kind === 'ask' && x.p_product === pid), `${tag} signals: question sent`); }
+      ok(sig.every(x => Object.keys(x).sort().join() === 'p_kind,p_product'), `${tag} signals: nothing about the visitor is sent`);
+    }
     await pg.goto(BASE + '#/p/nope'); await pg.waitForTimeout(150);
     ok((await pg.locator('main h1').innerText()) === 'پیدا نشد', `${tag}: missing product → not found page`);
 
