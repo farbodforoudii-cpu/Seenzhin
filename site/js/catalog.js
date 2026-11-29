@@ -159,6 +159,30 @@ export function customRequest(f) {
   return { ok, errors, message, request };
 }
 
+// Request from a product page (contract §2, types «buy» and «question»): reaches the app's inbox with the product's code.
+// Returns { ok, errors, request, message } like customRequest; message is the same text for WhatsApp/Instagram.
+export const ASK_TYPES = { buy: 'می‌خواهم بخرم', question: 'سؤال دارم' };
+export function productRequest(p, f) {
+  const errors = {};
+  const type = f.type === 'question' ? 'question' : 'buy';
+  const phone = latinDigits(f.phone).replace(/[\s\-()]/g, '');
+  const insta = String(f.insta || '').trim().replace(/^@/, '');
+  const note = String(f.note || '').trim();
+  if (!String(f.name || '').trim()) errors.name = 'نام خود را بنویسید.';
+  if (phone && !/^(\+|00)?\d{8,15}$/.test(phone)) errors.phone = 'شماره درست به نظر نمی‌رسد.';
+  if (insta && !/^[A-Za-z0-9._]{1,30}$/.test(insta)) errors.phone = 'آیدی اینستاگرام درست به نظر نمی‌رسد.';
+  if (!phone && !insta) errors.phone = 'یک راه تماس (شماره یا اینستاگرام) لازم است.';
+  if (type === 'question' && note.length < 3) errors.note = 'سؤال خود را بنویسید.';
+  if (note.length > 1500) errors.note = 'کوتاه‌تر بنویسید.';
+  const ok = !Object.keys(errors).length;
+  const head = type === 'buy' ? `خرید «${p.title}»${p.price ? ` به قیمت ${fmt(p.price)} تومان` : ''}` : `سؤال دربارهٔ «${p.title}»`;
+  const request = ok ? { kind: 'request', v: 1, id: f.id || newId(), type, productId: p.id, name: String(f.name).trim(), phone, insta,
+    message: [head, note].filter(Boolean).join('\n'), budget: '', createdAt: (f.now || new Date()).toISOString() } : null;
+  const message = ok ? ['سلام، وقت بخیر.', head, note, `کد محصول: ${p.id}`, `نام: ${String(f.name).trim()}`,
+    phone ? `تماس: ${phone}` : '', insta ? `اینستاگرام: @${insta}` : ''].filter(Boolean).join('\n') : '';
+  return { ok, errors, request, message };
+}
+
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 // Contact links from site.json. WhatsApp takes an Iranian mobile (09…) or an international number.

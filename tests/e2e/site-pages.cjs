@@ -29,7 +29,28 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
       const wa = await pg.locator('a[href*="wa.me"]').first().getAttribute('href');
       ok(decodeURIComponent(wa).includes(`/site/p/${ids[0]}.html`), 'WhatsApp message carries the product page address');
     }
-    ok(errs.length === 0, `${js ? 'js' : 'no-js'}: no console errors ${errs.join(' ')}`);
+    if (js) for (const server of ['up', 'down']) {
+      // «Leave your number»: reaches the server with the product's code; when the server is out of reach the
+      // ready message and WhatsApp/Instagram buttons are shown instead.
+      const sent = [];
+      await ctx.unroute(/supabase\.co/);
+      await ctx.route(/supabase\.co/, r => { if (!/site_request/.test(r.request().url())) return r.fulfill({ status: 200, body: 'true' });
+        sent.push(JSON.parse(r.request().postData()).p_req);
+        return server === 'up' ? r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"id":"r1"}' }) : r.abort(); });
+      await pg.goto(ROOT + `p/${ids[1]}.html`); await pg.evaluate(() => localStorage.clear()); await pg.reload(); await pg.waitForTimeout(900);
+      await pg.locator('.ask summary').click();
+      await pg.locator('.ask button[type=submit]').click();
+      ok(await pg.locator('.ask [aria-invalid="true"]').count() === 2 && sent.length === 0, `ask (${server}): empty form → two errors, nothing sent`);
+      await pg.fill('.ask [name=name]', 'آزمون'); await pg.fill('.ask [name=contact]', server === 'up' ? '09123456789' : '@test.user');
+      await pg.locator('.ask button[type=submit]').click(); await pg.waitForTimeout(900);
+      ok(sent.length === 1 && sent[0].type === 'buy' && sent[0].productId === ids[1], `ask (${server}): one «buy» request with the product code`);
+      const txt = await pg.locator('.ask .done').innerText();
+      if (server === 'up') ok(txt.includes('رسید') && await pg.locator('.ask a[href*="wa.me"]').count() === 0, 'ask (up): «reached» note, no extra buttons');
+      else ok(txt.includes('پیام آماده است') && await pg.locator('.ask a[href*="wa.me"]').count() === 1, 'ask (down): message + WhatsApp fallback');
+      await pg.reload(); await pg.waitForTimeout(900); await pg.locator('.ask summary').click(); await pg.waitForTimeout(200);
+      ok(await pg.inputValue('.ask [name=name]') === 'آزمون', `ask (${server}): name remembered on this device`);
+    }
+    ok(errs.filter(e => !/ERR_FAILED|Failed to load resource/.test(e)).length === 0, `${js ? 'js' : 'no-js'}: no console errors ${errs.join(' ')}`);
     await ctx.close();
   }
   await b.close();

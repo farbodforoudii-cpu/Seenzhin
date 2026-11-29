@@ -154,3 +154,23 @@ console.log('site core ok');
   assert.ok(sm.includes('<loc>https://example.org/site/p/ab-1.html</loc>'));
   console.log('product pages ok');
 }
+{
+  // Product page request (contract §2, buy/question): same limits as the server, product code attached.
+  const { normalize, productRequest } = await import('../site/js/catalog.js');
+  const [p] = normalize({ app: 'seenzhin', kind: 'catalog', v: 1, items: [{ id: 'ab-1', title: 'چشم و اشک', price: 19000000, photos: [] }] });
+  const now = new Date('2026-11-29T08:00:00Z');
+  let r = productRequest(p, { type: 'buy', name: '', phone: '', insta: '' });
+  assert.equal(r.ok, false); assert.ok(r.errors.name && r.errors.phone);
+  r = productRequest(p, { type: 'question', name: 'مریم', phone: '۰۹۱۲ ۳۴۵ ۶۷۸۹', note: '' });
+  assert.ok(r.errors.note, 'a question needs its text');
+  r = productRequest(p, { type: 'buy', name: 'مریم', insta: 'bad id!' }); assert.ok(r.errors.phone);
+  r = productRequest(p, { type: 'buy', name: ' مریم ', phone: '۰۹۱۲ ۳۴۵ ۶۷۸۹', id: 'x1', now });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.request, { kind: 'request', v: 1, id: 'x1', type: 'buy', productId: 'ab-1', name: 'مریم', phone: '09123456789', insta: '',
+    message: 'خرید «چشم و اشک» به قیمت ۱۹٬۰۰۰٬۰۰۰ تومان', budget: '', createdAt: '2026-11-29T08:00:00.000Z' });
+  assert.ok(r.message.includes('کد محصول: ab-1') && r.message.includes('تماس: 09123456789'));
+  r = productRequest(p, { type: 'question', name: 'Sara', insta: '@sara.k', note: 'سایز؟', now });
+  assert.equal(r.request.type, 'question'); assert.equal(r.request.insta, 'sara.k'); assert.equal(r.request.message, 'سؤال دربارهٔ «چشم و اشک»\nسایز؟');
+  r = productRequest(p, { type: 'weird', name: 'a', phone: '09123456789' }); assert.equal(r.request.type, 'buy', 'unknown type falls back to buy');
+  console.log('product requests ok');
+}

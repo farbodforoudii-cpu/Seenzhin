@@ -345,3 +345,8 @@ legend { font-weight: 500; margin-bottom: 12px; padding: 0; }
 /* Press feedback on everything tappable: a small, fast scale (100–160 ms). */
 .chip, .seg a, .radio span, .thumb, .save, .icon-btn, .cat, .catlinks a { transition-property: color, background-color, border-color, opacity, transform; transition-duration: .16s; transition-timing-function: var(--ease); }
 .chip:active, .seg a:active, .radio span:active, .thumb:active, .save:active, .icon-btn:active { transform: scale(.96); }
+
+/* ---------- product page: «leave your number» (request to the app) ---------- */
+.ask .ask-form { gap: 18px; padding-top: 6px; }
+.ask .done { padding-top: 6px; }
+.ask .msg { font-size: .9rem; }

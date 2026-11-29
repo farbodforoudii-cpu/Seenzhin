@@ -1,12 +1,12 @@
 // Seenzhin website: router, pages and events. Rules live in catalog.js (tested in Node).
 import { sendRequest, sendSignal } from './send.js';
 import {
-  normalize, catalogOk, pageFile, filterItems, categoriesOf, related, specs, orderMessage, customRequest, waLink, igLink, tgLink,
+  normalize, catalogOk, pageFile, filterItems, categoriesOf, related, specs, orderMessage, customRequest, productRequest, ASK_TYPES, waLink, igLink, tgLink,
   parseRoute, shopHash, shortPrice, toman, esc, faDigits, fmt, fmtDec, iso, AVAIL, catName,
   CUSTOM_KINDS, CUSTOM_METALS, CUSTOM_BUDGETS,
 } from './catalog.js';
 
-const S = { items: [], site: {}, loaded: false, failed: false, saved: new Set(), form: {}, preview: '' };
+const S = { items: [], site: {}, loaded: false, failed: false, saved: new Set(), form: {}, preview: '', ask: {} };
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $('#app');
 
@@ -173,6 +173,7 @@ function product(id) {
           <button class="btn ghost save-btn ${saved ? 'on' : ''}" data-save="${esc(p.id)}" aria-pressed="${saved}">${icon('heart')}<span>${saved ? 'ذخیره شد' : 'ذخیره'}</span></button>
           <button class="btn ghost" data-share>${icon('share')}<span>اشتراک</span></button>
         </div>
+        ${askBox(p)}
         <details class="more"><summary><span>جزئیات، ارسال و نگهداری</span></summary>
           <dl class="specs">${specs(p).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
           <p>قیمت با نرخ روز ${p.material ? esc(p.material) : 'فلز'} تنظیم می‌شود و هنگام سفارش تأیید می‌شود. هزینهٔ ارسال جداست.</p>
@@ -182,6 +183,26 @@ function product(id) {
     </div>
     ${main ? `<div class="buybar" role="region" aria-label="سفارش"><span class="price">${p.price ? shortPrice(p.price) : 'تماس بگیرید'}</span>${main}</div>` : ''}
     ${rel.length ? `<section class="section"><h2 class="section-title">آثار دیگر</h2>${grid(rel)}</section>` : ''}`;
+}
+
+// «Leave your number»: the request goes straight to Servin's inbox in the app (contract §2, buy/question); the
+// WhatsApp/Instagram buttons stay as they are, and the same text is offered after sending in case the server is out of reach.
+function askBox(p) {
+  const a = S.ask[p.id] || {}, f = a.f || { type: 'buy' }, e = a.errors || {};
+  const err = k => e[k] ? `<p class="err" id="ask-err-${k}">${esc(e[k])}</p>` : '';
+  const inv = k => e[k] ? `aria-invalid="true" aria-describedby="ask-err-${k}"` : '';
+  const inner = a.message
+    ? (a.sent === 'ok'
+      ? `<div class="done" role="status"><h2>درخواست به سین ژین رسید</h2><p>${a.f.type === 'question' ? 'پاسخ را' : 'برای هماهنگی خرید'} به‌زودی با ${/^[+0-9۰-۹٠-٩\s\-()]+$/.test(String(a.f.contact || '').trim()) ? 'شماره‌ای که گذاشتید' : 'اینستاگرام شما'} ${a.f.type === 'question' ? 'می‌دهیم' : 'تماس می‌گیریم'}.</p><button class="btn ghost" data-asknew="${esc(p.id)}">درخواست دیگر</button></div>`
+      : `<div class="done" role="status">${sentNote(a.sent)}<pre class="msg">${esc(a.message)}</pre>${contactButtons(a.message, { compact: true })}<button class="btn ghost" data-asknew="${esc(p.id)}">درخواست دیگر</button></div>`)
+    : `<form class="form ask-form" data-ask="${esc(p.id)}" novalidate>
+        <div class="radios" role="radiogroup" aria-label="نوع درخواست">${Object.entries(ASK_TYPES).map(([k, v]) => `<label class="radio"><input type="radio" name="type" value="${k}" ${f.type === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>
+        <label class="field"><span>نام</span><input name="name" autocomplete="name" value="${esc(f.name || '')}" ${inv('name')}>${err('name')}</label>
+        <label class="field"><span>شمارهٔ تماس یا اینستاگرام</span><input name="contact" dir="ltr" autocapitalize="off" autocomplete="tel" value="${esc(f.contact || '')}" placeholder="0912… یا @" ${inv('phone')}>${err('phone')}</label>
+        <label class="field"><span>${f.type === 'question' ? 'سؤال شما' : 'توضیح (اختیاری)'}</span><textarea name="note" rows="2" ${inv('note')}>${esc(f.note || '')}</textarea>${err('note')}</label>
+        <button class="btn primary wide" type="submit">فرستادن به سین ژین</button>
+      </form>`;
+  return `<details class="more ask" ${a.open || a.message || a.errors ? 'open' : ''} data-askbox="${esc(p.id)}"><summary><span>شماره بگذارید؛ سین ژین تماس می‌گیرد</span></summary>${inner}</details>`;
 }
 
 // What happened to the request: reached the app, still sending, or message only (always offered as well).
@@ -376,6 +397,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if (t.dataset.signal === 'ask') { { const r = route(); if (r.page === 'product') signal('ask', r.id); } return; }
+  if (t.dataset.asknew) { const a = S.ask[t.dataset.asknew]; if (a) { delete a.message; a.f = { ...a.f, note: '' }; } render(); return; }
   if ('newcustom' in t.dataset) { delete S.form._message; render(); return; }
   if ('retry' in t.dataset) { S.loaded = false; S.failed = false; render(); load(); }
 });
@@ -383,6 +405,25 @@ document.addEventListener('click', async e => {
 document.addEventListener('submit', e => {
   const f = e.target;
   if (f.matches('[data-shopform]')) { e.preventDefault(); applyShopForm(f); return; }
+  if (f.matches('[data-ask]')) {
+    e.preventDefault();
+    const id = f.dataset.ask, p = S.items.find(x => x.id === id); if (!p) return;
+    const d = Object.fromEntries(new FormData(f)), c = String(d.contact || '').trim();
+    // One box for phone or Instagram: digits → phone, otherwise an Instagram id.
+    const isPhone = /^[+0-9۰-۹٠-٩\s\-()]+$/.test(c);
+    const res = productRequest(p, { ...d, phone: isPhone ? c : '', insta: isPhone ? '' : c });
+    const a = Object.assign(S.ask[id] = S.ask[id] || {}, { f: d, open: true, errors: res.ok ? null : res.errors });
+    store.set('askme', { name: d.name, contact: d.contact });
+    if (res.ok) {
+      a.message = res.message; a.sent = 'sending'; signal('ask', id);
+      const mine = a.message;
+      sendRequest(S.site.requests, res.request).then(ok => { if (a.message === mine) { a.sent = ok ? 'ok' : 'fail'; if (route().id === id) render(); } });
+    }
+    render();
+    const box = $(`[data-askbox="${CSS.escape(id)}"]`); const first = box && (box.querySelector('[aria-invalid="true"]') || box.querySelector('.done'));
+    if (first) { first.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (first.focus && first.matches('input,textarea')) first.focus({ preventScroll: true }); }
+    return;
+  }
   if (f.matches('[data-custom]')) {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f));
@@ -403,7 +444,20 @@ document.addEventListener('submit', e => {
     if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 });
+document.addEventListener('toggle', e => {
+  const id = e.target.dataset && e.target.dataset.askbox; if (!id) return;
+  const a = S.ask[id] = S.ask[id] || {}; a.open = e.target.open;
+  // Remembered name and contact (this device only) so a second request is one tap.
+  if (a.open && !a.mem) { a.mem = true; const m = store.get('askme', null); if (m && m.name && !(a.f && a.f.name)) { a.f = { type: 'buy', ...(a.f || {}), ...m }; render(); } }
+}, true);
 document.addEventListener('change', async e => {
+  if (e.target.matches('[data-ask] [name="type"]')) {
+    const form = e.target.form, id = form.dataset.ask;
+    Object.assign(S.ask[id] = S.ask[id] || {}, { f: Object.fromEntries(new FormData(form)), open: true });
+    const lab = form.querySelector('[name="note"]').closest('label').querySelector('span');
+    lab.textContent = e.target.value === 'question' ? 'سؤال شما' : 'توضیح (اختیاری)';
+    return;
+  }
   if (e.target.matches('[data-sort]')) { const q = { ...parseRoute(location.hash).query, sort: e.target.value }; history.replaceState(null, '', shopHash(q)); render(); return; }
   if (e.target.matches('[data-previewfile]')) {
     const file = e.target.files && e.target.files[0]; if (!file) return;
