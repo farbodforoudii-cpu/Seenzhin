@@ -1,7 +1,8 @@
 -- App → website: the public source the site's scheduled sync reads (decision 24). Only products marked «روی سایت نشان بده»,
 -- public fields, approved price, sale counts without customers, photos; from decision 33 also collection, single earring price,
 -- sizes, and the site-wide collections and preparation time; from decision 37 also sales role, size, clasp, panel width and
--- height, and the shipping / exchange / services / packaging texts Servin switched on (never a draft that is off).
+-- height, and the shipping / exchange / services / packaging texts Servin switched on (never a draft that is off);
+-- and the brand photos Servin added in the app (photo ids per slot, with their data when p_photos).
 create or replace function public.seenzhin_site_catalog(p_photos boolean default true)
 returns jsonb language sql stable security definer set search_path = '' as $function$
   with sp as (select '9d311a45-25c3-4c2d-8774-5e21deeba75c'::uuid as id),
@@ -31,7 +32,17 @@ returns jsonb language sql stable security definer set search_path = '' as $func
     from inv_tot t, jsonb_array_elements(coalesce(t.v->'items', '[]'::jsonb)) it
     where it->>'productId' in (select v->>'id' from prod)
   ),
-  photo_ids as (select distinct jsonb_array_elements_text(coalesce(v->'photos', '[]'::jsonb)) as pid from prod)
+  -- decision 37: brand photos for the site (Settings → brandPhotos: { slot: [photo id, …] }), known slots only
+  brand as (
+    select b.key as slot, b.value as ids
+    from public.eco_items e, sp, jsonb_each(coalesce(e.data->'value'->'brandPhotos', '{}'::jsonb)) b
+    where e.app = 'seenzhin' and e.space_id = sp.id and e.id = 's:kv:settings'
+      and b.key in ('hero', 'ashna', 'packaging', 'process', 'style', 'about') and jsonb_typeof(b.value) = 'array'
+  ),
+  photo_ids as (
+    select distinct jsonb_array_elements_text(coalesce(v->'photos', '[]'::jsonb)) as pid from prod
+    union select x from brand, jsonb_array_elements_text(brand.ids) x
+  )
   select jsonb_build_object(
     'app', 'seenzhin', 'kind', 'site-source', 'v', 1, 'at', now(),
     'suppliers', (select e.data->'value'->'suppliers' from public.eco_items e, sp where e.app = 'seenzhin' and e.space_id = sp.id and e.id = 's:kv:settings'),
@@ -47,6 +58,7 @@ returns jsonb language sql stable security definer set search_path = '' as $func
         and k.key in ('shipping', 'exchange', 'services', 'packaging')
         and jsonb_typeof(k.value) = 'object' and coalesce((k.value->>'on')::boolean, false)
         and coalesce(btrim(k.value->>'text'), '') <> ''),
+    'brandPhotos', coalesce((select jsonb_object_agg(slot, ids) from brand), '{}'::jsonb),
     'products', coalesce((select jsonb_agg(jsonb_build_object(
         'id', v->'id', 'title', v->'title', 'desc', v->'desc', 'cat', v->'cat', 'sub', v->'sub', 'material', v->'material',
         'weight', v->'weight', 'photos', v->'photos', 'onSite', true,

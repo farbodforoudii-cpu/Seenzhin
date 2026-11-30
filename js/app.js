@@ -10,14 +10,14 @@ import { totals, nextNumber, noFa, STATUS_NAME, renderInvoice } from './invoice.
 import { sync } from './sync.js';
 import { pushState, pushOn, pushOff, pushTest, isIOS } from './push.js';
 import { siteMissing, siteCatalog, catalogFile, siteDemand, siteFunnel } from './site.js';
-import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing, POLICY_PARTS } from './shopopts.js';
+import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing, POLICY_PARTS, BRAND_SLOTS, BRAND_TIPS, siteBrand } from './shopopts.js';
 import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch } from './requests.js';
 import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, metalBought, recurringDue } from './money.js';
 import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts } from './orders.js';
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۳۸';
+const APP_VERSION = '۳۹';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -1058,6 +1058,9 @@ function viewSettings() {
       <p>${say('ضریب متریال کوچک است (جواهرسازان مستقل معمولاً ۱.۲ تا ۱.۵)، چون فلز گران است. ارزش طراحی سروین و سود در ضریب سطح است و روی کار کارگاه می‌آید. هر سطح باید ضریب بزرگ‌تری از سطح پایین‌تر داشته باشد.')}</p></details>`;
   h += `<div class="stitle">گرد کردن قیمت به بالا</div><div class="group enter"><div class="cell"><div class="seg wide">${ROUNDING.map(r => `<button class="${st.rounding === r ? 'on' : ''}" data-round="${r}">${r ? short(r) : 'هیچ'}</button>`).join('')}</div></div></div>`;
   h += `<h2 class="sgroup">سایت و فروشگاه</h2>`;
+  { const BP = S.settings.brandPhotos || {}, n = BRAND_SLOTS.reduce((a, s) => a + Math.min((BP[s.id] || []).length, s.count), 0), all = BRAND_SLOTS.reduce((a, s) => a + s.count, 0);
+    h += `<div class="stitle">عکس‌های برند</div><div class="group enter"><button class="cell" data-act="brand"><span class="c-main"><b>عکس‌های برند برای سایت</b>
+      <small>${say(`${n} از ${all} عکس؛ هر جایگاه می‌گوید چه عکسی لازم است`)}</small></span>${svg('chev')}</button></div>`; }
   h += collectionsBox();
   h += payBox();
   h += policyBox();
@@ -1470,12 +1473,8 @@ async function openLaunch() {
   if (!S.siteText) { try { const r = await fetch('site/data/site.json', { cache: 'no-cache' }); S.siteText = r.ok ? await r.json() : {}; } catch { S.siteText = {}; } }
   const proc = ((S.siteText.brand || {}).process || []).map(x => `<li><b>${esc(x.title)}</b>: ${esc(x.text)}</li>`).join('');
   const extra = {
-    photos: `<details class="explain"><summary>کدام عکس‌ها؟</summary><ol class="lnote">
-      <li>عکس اصلی صفحهٔ اول: قطعهٔ امضای آشنا روی مدل، عمودی</li><li>کالکشن آشنا، ۳ عکس: تور کنار نقره، کلوزآپ بافت، روی مدل</li>
-      <li>از تور تا نقره، ۴ عکس مربع: تور، آماده‌سازی، نقرهٔ خام، پرداخت با دست</li><li>در زندگی واقعی، ۳ عکس: قرار دوستانه، محیط کار، مهمانی</li>
-      <li>بسته‌بندی، ۱ عکس از بالا: جعبهٔ باز با شناسنامه و کارت</li><li>کارگاه، ۲ تا ۴ عکس: میز کار، دست‌ها، ابزار</li></ol>
-      <p>نور روز نرم، بدون متن روی عکس، با بیشترین کیفیت. برای کسی که در عکس است، اجازهٔ انتشار بگیرید.</p></details>`,
-    process: proc ? `<details class="explain"><summary>متن فعلی</summary><ol class="lnote">${proc}</ol><p>اگر با کار واقعی نمی‌خواند، درستش را برای فربد بفرستید.</p></details>` : '',
+    photos: '',
+process: proc ? `<details class="explain"><summary>متن فعلی</summary><ol class="lnote">${proc}</ol><p>اگر با کار واقعی نمی‌خواند، درستش را برای فربد بفرستید.</p></details>` : '',
     test: '<p class="lsub">از سایت یک قطعهٔ ارزان سفارش دهید، کارت‌به‌کارت کنید و فیش بفرستید؛ بعد در اپ «پرداخت تأیید شد» را بزنید.</p>',
     iran: '<p class="lsub">بدون فیلترشکن، با خط ایرانسل و همراه اول، صفحهٔ اصلی، یک قطعه و سبد را باز کنید.</p>',
   };
@@ -1489,6 +1488,22 @@ async function openLaunch() {
       ${!s.done && extra[s.id] ? extra[s.id] : ''}</div>`).join('')}</div>
     <p class="foot">قدم‌هایی که اپ می‌بیند خودشان تیک می‌خورند؛ بقیه را هر کدام از شما که انجام داد تیک بزند تا روی گوشی دیگر هم دیده شود.</p>`);
 }
+// Decision 37: the brand photos Claude asked for, slot by slot. Servin adds them here; the next site build puts
+// them on the site (like product photos). Each slot says what to photograph and how many.
+function openBrandPhotos() {
+  const BP = S.settings.brandPhotos || {};
+  const total = BRAND_SLOTS.reduce((a, s) => a + Math.min((BP[s.id] || []).length, s.count), 0), all = BRAND_SLOTS.reduce((a, s) => a + s.count, 0);
+  openSheet(`<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button><span class="sec">${say(`${total} از ${all} عکس`)}</span></div>
+    <h2 class="q">عکس‌های برند برای سایت</h2>
+    <p class="help">${BRAND_TIPS}</p>
+    ${BRAND_SLOTS.map(s => { const ids = BP[s.id] || [], full = ids.length >= s.count;
+      return `<div class="stitle">${s.name}</div><div class="group bslot"><div class="cell col">
+        <span class="c-main"><b>${say(`${ids.length} از ${s.count}`)}${full ? ' ✓' : ''}</b><small>${s.shape}</small></span>
+        <p class="bhint">${s.hint}</p>
+        <div class="photos">${ids.map((id, i) => `<div class="ph"><img src="${urls.get(id) || ''}" alt=""><button class="rm" data-brm="${s.id}|${id}" aria-label="حذف عکس">×</button>${s.count > 1 ? `<span class="mk on">${faDigits(i + 1)}</span>` : ''}</div>`).join('')}
+          ${full ? '' : `<label class="addph"><input type="file" accept="image/*" ${s.count - ids.length > 1 ? 'multiple' : ''} data-bphoto="${s.id}" hidden>${svg('plus')}<small>عکس</small></label>`}</div></div></div>`; }).join('')}
+    <p class="foot">عکس‌ها به ترتیب همان شماره‌ها روی سایت می‌آیند؛ برای عوض کردن ترتیب، یکی را حذف و دوباره اضافه کنید. حداکثر چند ساعت بعد روی سایت دیده می‌شوند.</p>`);
+}
 function openDrift() {
   const list = drifted(S.products, S.settings);
   if (!list.length) return;
@@ -1501,9 +1516,9 @@ function openDrift() {
 }
 
 // ---------- photos ----------
-async function compress(file) {
+async function compress(file, max = 1400) {
   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
-  const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
   const c = document.createElement('canvas');
   c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -1556,7 +1571,7 @@ async function exportAll() {
 // The public catalog for the website, as one file (photos inside). Format: docs/SITE-CONTRACT.md.
 async function exportCatalog() {
   const items = siteCatalog(S.products, S.settings, unitsFor), photoData = {};
-  for (const id of items.flatMap(it => it.photos)) {
+  for (const id of [...items.flatMap(it => it.photos), ...Object.values(siteBrand(S.settings)).flat()]) {
     const ph = await db.getOne('photos', id);
     if (ph && ph.blob) photoData[id] = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(ph.blob); });
   }
@@ -1586,6 +1601,7 @@ async function doAct(a) {
   if (a === 'settings') return goTab('settings');
   if (a === 'drift') return openDrift();
   if (a === 'launch') return openLaunch();
+  if (a === 'brand') return openBrandPhotos();
   if (a === 'home') { closeSheet(); S.filter = 'site'; return goTab('home'); }
   if (a.startsWith('settings:')) { closeSheet(); goTab('settings'); const sel = { policy: '[data-polon]', pay: '[data-payopen]' }[a.slice(9)];
     const el = sel && $(sel); if (el) el.scrollIntoView({ block: 'center', behavior: REDUCED() ? 'auto' : 'smooth' }); return; }
@@ -1615,6 +1631,12 @@ function bind() {
     if ('undo' in ds) { const f = S.undo; S.undo = null; $('#undo').classList.remove('show'); if (f) { await f(); island('برگردانده شد'); } return; }
     if ('close' in ds) { S.inv = null; S.preview = null; if (S.ed && S.ed.order) S.ed = null; S.ord = null; S.cust = null; S.exp = null; S.req = null; return S.ed ? closeEditor() : (closeSheet(), render()); }
     if ('new' in ds) return openEditor(null);
+    if (ds.brm) {
+      const [slot, id] = ds.brm.split('|'), BP = S.settings.brandPhotos || {};
+      if (!BP[slot] || !confirm('این عکس از سایت برداشته شود؟')) return;
+      BP[slot] = BP[slot].filter(x => x !== id); await saveSettings(); await db.del('photos', id); urls.delete(id);
+      logEvent(`یک عکس از «${(BRAND_SLOTS.find(s => s.id === slot) || {}).name}» برداشت`); return openBrandPhotos();
+    }
     if (ds.lmark) { const L = S.settings.launch ||= {}; L[ds.lmark] = !L[ds.lmark]; await saveSettings();
       const s = launchSteps(S.settings, S.products).find(x => x.id === ds.lmark); logEvent(`آماده‌سازی سایت: «${s.text}» ${L[ds.lmark] ? 'انجام شد' : 'برگردانده شد'}`); return openLaunch(); }
     if (ds.act) return doAct(ds.act);
@@ -1929,6 +1951,18 @@ function bind() {
         catch { island('این عکس خوانده نشد'); }
       }
       return drawEditor();
+    }
+    if (el.dataset.bphoto && el.files.length) {
+      const slot = BRAND_SLOTS.find(s => s.id === el.dataset.bphoto); if (!slot) return;
+      const BP = S.settings.brandPhotos ||= {}, list = BP[slot.id] ||= [];
+      let n = 0;
+      for (const f of el.files) {
+        if (list.length >= slot.count) break;
+        try { const blob = await compress(f, 1800), id = uid(); await db.put('photos', { id, blob }); urls.set(id, URL.createObjectURL(blob)); list.push(id); n++; }
+        catch { island('این عکس خوانده نشد'); }
+      }
+      if (n) { await saveSettings(); logEvent(`${faDigits(n)} عکس برای «${slot.name}» گذاشت`); island('ذخیره شد؛ تا چند ساعت دیگر روی سایت می‌آید'); }
+      return openBrandPhotos();
     }
     if ('logo' in el.dataset && el.files[0]) { await db.set('logo', el.files[0]); S.logo = URL.createObjectURL(el.files[0]); render(); return island('لوگو ذخیره شد'); }
         if ('import' in el.dataset && el.files[0]) importAll(el.files[0]);

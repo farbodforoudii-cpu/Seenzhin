@@ -191,7 +191,9 @@ console.log('site core ok');
   assert.deepEqual(items[3].sizes, [{ v: '52', ready: true }, { v: '56', ready: false }], 'empty sizes dropped');
   assert.equal(items[4].single, null); assert.deepEqual(items[4].sizes, []);
   assert.deepEqual(extrasOf({ collections: [{ id: 'ashna', name: ' آشنا ', status: 'x' }, { name: 'بی‌شناسه' }], prep: { min: 0 } }),
-    { collections: [{ id: 'ashna', name: 'آشنا', desc: '', status: 'live' }], prep: { min: 10, max: 14 }, policy: {} });
+    { collections: [{ id: 'ashna', name: 'آشنا', desc: '', status: 'live' }], prep: { min: 10, max: 14 }, policy: {}, brand: {} });
+  assert.deepEqual(extrasOf({ brand: { hero: [{ id: 'h', url: 'img/b/h.jpg', small: 'img/b/h-s.jpg' }, { id: 'x', url: 'javascript:1' }], Bad: [{ url: 'img/b/z.jpg' }] } }).brand,
+    { hero: [{ url: 'img/b/h.jpg', small: 'img/b/h-s.jpg' }] });
   // Decision 37: only known policy texts, trimmed; empty or foreign keys are dropped.
   assert.deepEqual(extrasOf({ policy: { shipping: ' ارسال پیشتاز ', exchange: '', secret: 'x' } }).policy, { shipping: 'ارسال پیشتاز' });
   assert.deepEqual(specs({ category: 'گوشواره', type: 'گوشواره', dims: '2 × 3 سانتی‌متر', clasp: 'قفل میخی' }),

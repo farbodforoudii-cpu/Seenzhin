@@ -44,10 +44,14 @@ export function siteCatalog(products, st, unitsOf) {
 export const CATALOG_VERSION = 1;
 // `st` adds the site-wide extras: collections and preparation time (decision 33).
 export function catalogFile(items, photoData, now = new Date(), st = null) {
-  return {
+  const out = {
     app: 'seenzhin', kind: 'catalog', v: CATALOG_VERSION, at: now.toISOString(), currency: 'IRT', ...siteExtras(st),
     items: items.map(it => ({ ...it, photos: it.photos.filter(id => photoData[id]).map(id => ({ id, data: photoData[id] })) })),
   };
+  // Decision 37: brand photos travel like product photos (only those whose data is here).
+  const ex = siteExtras(st);
+  out.brand = Object.fromEntries(Object.entries(ex.brand).map(([k, ids]) => [k, ids.filter(id => photoData[id]).map(id => ({ id, data: photoData[id] }))]).filter(([, v]) => v.length));
+  return out;
 }
 
 const KINDS = ['view', 'save', 'ask', 'cart', 'checkout'];

@@ -9,7 +9,7 @@ import {
   CUSTOM_KINDS, CUSTOM_METALS, CUSTOM_STONES, CUSTOM_BUDGETS,
 } from './catalog.js';
 
-const S = { items: [], site: {}, loaded: false, failed: false, saved: new Set(), form: {}, preview: '', ask: {}, acct: { tab: 'login', f: {}, errors: {} }, choice: {}, collections: [], prep: { min: 10, max: 14 }, policy: {}, mix: { slot: 'a' }, cart: [], terms: { open: false }, orders: null, co: { f: {}, errors: {} }, rc: {} };
+const S = { items: [], site: {}, loaded: false, failed: false, saved: new Set(), form: {}, preview: '', ask: {}, acct: { tab: 'login', f: {}, errors: {} }, choice: {}, collections: [], prep: { min: 10, max: 14 }, policy: {}, brand: {}, mix: { slot: 'a' }, cart: [], terms: { open: false }, orders: null, co: { f: {}, errors: {} }, rc: {} };
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $('#app');
 
@@ -116,7 +116,18 @@ const mark = (cls = '') => `<img class="mark ${cls}" src="img/logo-sun.png" alt=
 
 // Decision 37: the home page in GPT's order. A part whose brand photos have not arrived yet (site.json → brand) stays hidden;
 // until the campaign photo comes, the hero shows the best piece's photo.
-const B = () => S.site.brand || {};
+// Photos Servin added in the app (catalog → brand) come first; site.json → brand keeps the texts and any fallback paths.
+const STYLE_CAPS = ['قرار دوستانه', 'محیط کار', 'مهمانی شبانه'];
+function B() {
+  const b = S.site.brand || {}, p = S.brand || {}, url = k => (p[k] || []).map(x => x.url);
+  return { ...b,
+    hero: url('hero')[0] || b.hero || '',
+    ashna: { ...(b.ashna || {}), photos: url('ashna').length ? url('ashna') : (b.ashna || {}).photos || [] },
+    process: (b.process || []).map((x, i) => ({ ...x, photo: url('process')[i] || x.photo || '' })),
+    style: url('style').length ? url('style').map((src, i) => ({ photo: src, caption: STYLE_CAPS[i] || '' })) : b.style || [],
+    about: url('about').length ? url('about') : b.about || [],
+    packaging: url('packaging')[0] || b.packaging || '' };
+}
 const img = (src, alt = '', cls = '') => src ? `<img class="${cls}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async">` : '';
 const ROLE_RANK = { signature: 0, statement: 1, entry: 2, '': 3 };
 const featured = items => [...items].sort((a, b) => ROLE_RANK[a.role || ''] - ROLE_RANK[b.role || ''] || (b.availability === 'available') - (a.availability === 'available') || a.order - b.order);

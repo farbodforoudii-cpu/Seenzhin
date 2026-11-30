@@ -93,7 +93,15 @@ const sheetShot = async (pg, name) => { await pg.waitForTimeout(450); await chec
     await pg.click('[data-act="launch"]'); await pg.waitForSelector('#sheet .launch'); await sheetShot(pg, `${tag}-12-launch`);
     await pg.click('#sheet [data-lmark="test"]'); await pg.waitForTimeout(300);
     if (!(await pg.locator('#sheet .lstep.done [data-lmark="test"]').count())) issues.push(`${tag}: launch step not ticked by hand`);
-    await pg.click('#sheet [data-lmark="test"]'); await pg.waitForTimeout(200); await pg.click('#sheet [data-back]');
+    await pg.click('#sheet [data-lmark="test"]'); await pg.waitForTimeout(200);
+    // Brand photos (decision 37): from the checklist, add one to «عکس اصلی صفحهٔ اول».
+    await pg.click('#sheet [data-act="brand"]'); await pg.waitForSelector('#sheet .bslot');
+    const jpg = await pg.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 1000; const g = c.getContext('2d'); g.fillStyle = '#8aa394'; g.fillRect(0, 0, 800, 1000); return c.toDataURL('image/jpeg').split(',')[1]; });
+    await pg.setInputFiles('#sheet [data-bphoto="hero"]', { name: 'hero.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
+    await pg.waitForTimeout(700); await sheetShot(pg, `${tag}-13-brand`);
+    const hero = await pg.evaluate(() => new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('settings'); g.onsuccess = () => r(((g.result || {}).brandPhotos || {}).hero || []); }; }));
+    if (hero.length !== 1) issues.push(`${tag}: brand photo not saved (${hero.length})`);
+    await pg.click('#sheet [data-back]').catch(() => {});
     await pg.click('[data-edit="p1"]'); await sheetShot(pg, `${tag}-10-product`);
     // Decision 37: the piece certificate from «بیشتر».
     await pg.click('#sheet [data-more]'); await pg.click('#sheet [data-cert]'); await pg.waitForSelector('#sheet .inv-img', { timeout: 8000 }); await sheetShot(pg, `${tag}-11-certificate`);

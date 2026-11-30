@@ -19,4 +19,10 @@ assert.equal(s1.weight, null);                      // bronze is the workshop's 
 assert.equal(s1.availability, 'made-to-order');     // its one piece is sold → made to order
 assert.equal(n1.price, null);                       // no approved price → «تماس بگیرید», never a computed one
 assert.throws(() => buildCatalog({ kind: 'x' }));
+// Decision 37: brand photos and switched-on policy texts reach the catalog; a photo without data is left out.
+const c2 = buildCatalog({ ...src, brandPhotos: { hero: ['ph1'], ashna: ['missing'] }, policy: { shipping: { text: 'پیشتاز', on: true } } });
+assert.deepEqual(c2.brand, { hero: [{ id: 'ph1', data: px }] });
+assert.deepEqual(c2.policy, { shipping: 'پیشتاز' });
+// …and in the shape the server really sends (seenzhin_site_catalog: only switched-on parts, as text).
+assert.deepEqual(buildCatalog({ ...src, policy: { shipping: 'پیشتاز', exchange: ' ' } }).policy, { shipping: 'پیشتاز' });
 console.log('site sync ok');

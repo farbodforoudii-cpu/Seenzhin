@@ -465,3 +465,5 @@ select.bare { border: 0; background: none; font: inherit; color: var(--ink); tex
 .launch .explain { margin: 4px 0 0; }
 .lnote { margin: 6px 0; padding-inline-start: 20px; line-height: 1.9; font-size: 14.5px; }
 .lsub { margin: 2px 0 0; padding-inline-start: 38px; color: var(--sec); font-size: 14px; line-height: 1.8; }
+.bslot .bhint { margin: 0; color: var(--sec); font-size: 14.5px; line-height: 1.85; }
+.bslot .photos { margin-top: 6px; }

@@ -113,7 +113,13 @@ export function extrasOf(raw) {
   // Decision 37: shipping, exchange, services and packaging texts Servin switched on (absent = not promised).
   const policy = {};
   for (const k of POLICY_KEYS) { const s = r.policy && typeof r.policy[k] === 'string' ? r.policy[k].trim().slice(0, 600) : ''; if (s) policy[k] = s; }
-  return { collections, prep: min > 0 && max >= min ? { min, max } : { min: 10, max: 14 }, policy };
+  // Decision 37: brand photos per slot, as addresses (full and small).
+  const brand = {};
+  for (const [k, list] of Object.entries(r.brand && typeof r.brand === 'object' ? r.brand : {})) {
+    const ok = (Array.isArray(list) ? list : []).filter(ph => okSrc(photoSrc(ph))).slice(0, 4).map(ph => ({ url: photoSrc(ph), small: ph && typeof ph === 'object' && okSrc(ph.small) ? ph.small : photoSrc(ph) }));
+    if (ok.length && /^[a-z]{2,12}$/.test(k)) brand[k] = ok;
+  }
+  return { collections, prep: min > 0 && max >= min ? { min, max } : { min: 10, max: 14 }, policy, brand };
 }
 export const prepText = prep => `آماده‌سازی ${faDigits(prep.min)} تا ${faDigits(prep.max)} روز کاری`;
 

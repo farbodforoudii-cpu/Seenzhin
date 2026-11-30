@@ -61,9 +61,33 @@ export const POLICY_PARTS = [
   { id: 'services', name: 'خدمات پس از خرید', draft: 'پولیش و تمیزکاری قطعه‌های سین‌ژین در سال اول رایگان است (هزینهٔ ارسال با خریدار). تعمیر قطعه‌های سین‌ژین با هماهنگی و برآورد هزینه انجام می‌شود.' },
   { id: 'packaging', name: 'بسته‌بندی', draft: 'هر قطعه در جعبهٔ سین‌ژین، با کیسهٔ نگهداری، شناسنامهٔ قطعه و راهنمای نگهداری ارسال می‌شود.' },
 ];
+// Brand photos for the site (decision 37): what Claude asked for, slot by slot. Servin adds them in the app
+// (Settings or «آماده‌سازی سایت»); they reach the site like product photos. Order matters inside a slot.
+export const BRAND_SLOTS = [
+  { id: 'hero', name: 'عکس اصلی صفحهٔ اول', count: 1, shape: 'عمودی',
+    hint: 'قطعهٔ امضای آشنا روی مدل؛ نیم‌رخ یا شانه تا صورت، قطعه واضح و تیز. اولین چیزی که مشتری می‌بیند.' },
+  { id: 'ashna', name: 'کالکشن آشنا', count: 3, shape: 'عمودی',
+    hint: 'به ترتیب: ۱) تور اصلی کنار قطعهٔ نقرهٔ ساخته‌شده از آن ۲) نمای نزدیک بافت نقره با نور مایل ۳) چند قطعهٔ آشنا روی مدل یا پارچه.' },
+  { id: 'packaging', name: 'بسته‌بندی', count: 1, shape: 'افقی',
+    hint: 'از بالا: جعبهٔ باز با قطعه، کیسه، شناسنامه و کارت نگهداری.' },
+  { id: 'process', name: 'از تور تا نقره', count: 4, shape: 'مربع',
+    hint: 'به ترتیب: ۱) تور انتخاب‌شده ۲) آماده‌سازی برای ریخته‌گری ۳) نقرهٔ خام بعد از ریخته‌گری ۴) پرداخت با دست.' },
+  { id: 'style', name: 'در زندگی واقعی', count: 3, shape: 'عمودی', captions: ['قرار دوستانه', 'محیط کار', 'مهمانی شبانه'],
+    hint: 'به ترتیب: ۱) قرار دوستانه ۲) محیط کار ۳) مهمانی شبانه (یا کنار یک لباس ساده).' },
+  { id: 'about', name: 'کارگاه', count: 4, shape: 'عمودی',
+    hint: 'میز کار، دست‌ها در حال ساخت، ابزار، قطعهٔ نیمه‌ساخته؛ ۲ تا ۴ عکس.' },
+];
+export const BRAND_TIPS = 'نور روز نرم، بدون فیلتر سنگین، بدون متن روی عکس؛ زمینه نزدیک رنگ‌های برند (نعنایی، شنی، کرم، زغالی). برای کسی که در عکس است اجازهٔ انتشار بگیرید. هر چه اینجا بگذارید روی سایت می‌رود.';
+// Only known slots, photo ids as text, at most the slot's count.
+export function siteBrand(st) {
+  const B = (st && st.brandPhotos) || {}, out = {};
+  for (const s of BRAND_SLOTS) { const ids = (Array.isArray(B[s.id]) ? B[s.id] : []).filter(x => typeof x === 'string' && x).slice(0, s.count); if (ids.length) out[s.id] = ids; }
+  return out;
+}
 export function sitePolicy(st) {
   const P = (st && st.policy) || {}, out = {};
-  for (const { id } of POLICY_PARTS) { const x = P[id]; const text = x && x.on ? clean(x.text, 600) : ''; if (text) out[id] = text; }
+  // The app keeps { text, on }; the server's public source already sends only the switched-on texts, as plain text.
+  for (const { id } of POLICY_PARTS) { const x = P[id]; const text = typeof x === 'string' ? clean(x, 600) : x && x.on ? clean(x.text, 600) : ''; if (text) out[id] = text; }
   return out;
 }
 // Site-wide: collections (name, short text, live or «soon») and the preparation time.
@@ -73,6 +97,7 @@ export function siteExtras(st) {
     collections: ((st && st.collections) || []).map(c => ({ id: c.id, name: c.name, desc: c.desc || '', status: c.status === 'soon' ? 'soon' : 'live' })),
     prep,
     policy: sitePolicy(st),
+    brand: siteBrand(st),
   };
 }
 
