@@ -2,7 +2,7 @@
  "app": "seenzhin",
  "kind": "catalog",
  "v": 1,
- "at": "2026-11-29T17:54:58.301Z",
+ "at": "2026-11-29T18:59:41.208Z",
  "currency": "IRT",
  "collections": [],
  "prep": {
@@ -18,7 +18,7 @@
    "type": "گوشواره",
    "material": "نقره",
    "weight": 8,
-   "price": 19000000,
+   "price": 14000000,
    "availability": "available",
    "photos": [
     {
@@ -30,7 +30,7 @@
   },
   {
    "id": "mwz4l1ock9gmu8",
-   "title": "پر پرواز",
+   "title": " پرواز",
    "desc": "",
    "category": "جواهرات",
    "type": "گوشواره",
@@ -162,7 +162,7 @@
    "type": "گوشواره",
    "material": "نقره",
    "weight": 14,
-   "price": 21000000,
+   "price": 19000000,
    "availability": "available",
    "photos": [
     {
