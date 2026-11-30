@@ -111,3 +111,15 @@ console.log('model ok');
   assert.equal(unitsOf({ id: 'r', status: 'reserved' }, [{ items: [{ productId: 'r', price: 5 }], paid: 10, paidAt: 1 }], paid).status, 'sold'); // old reservation, then paid
   console.log('units feedback ok');
 }
+
+// Decision 37: the site-ready checklist ticks what the app can see; the rest by hand.
+{
+  const { launchSteps } = await import('../js/model.js');
+  const P = [{ id: 'a', onSite: true, cat: 'jewelry', role: 'entry' }, { id: 'b', onSite: true, cat: 'jewelry', dims: '۲ سانتی‌متر' }, { id: 'c', onSite: false }];
+  let L = launchSteps({ policy: { shipping: { on: true } }, launch: { photos: true }, shop: {} }, P);
+  const by = id => L.find(s => s.id === id);
+  assert.deepEqual([by('policy').done, by('policy').left, by('roles').left, by('roles').act, by('dims').left, by('dims').act, by('photos').done, by('pay').done], [false, 3, 1, 'edit:b', 1, 'edit:a', true, false]);
+  L = launchSteps({ policy: { shipping: {}, exchange: {}, services: {}, packaging: {} }, shop: { open: true } }, [{ id: 'x', onSite: true, cat: 'panel', role: 'statement' }]);
+  assert.deepEqual(L.filter(s => s.done).map(s => s.id), ['policy', 'roles', 'dims', 'pay']);
+  console.log('launch ok');
+}

@@ -1,7 +1,7 @@
 import { db, requestPersistence } from './db.js';
 import {
   FORMULAS, CATEGORIES, LEVELS, MATERIALS, STATUSES, ROUNDING, ROLES, SUB_ALIAS,
-  defaultSettings, catOf, formulaOf, matOf, levelOf, supplierOf, price, drifted, setupSteps, unitsOf,
+  defaultSettings, catOf, formulaOf, matOf, levelOf, supplierOf, price, drifted, setupSteps, unitsOf, launchSteps,
 } from './model.js';
 import { fmt, fmtDec, iso, parseNum, esc, faDigits, short, shortParts } from './format.js';
 import { insights, suggestInvoice, marketGap, shownPrice, jobsFor, roleMix } from './analysis.js';
@@ -17,7 +17,7 @@ import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPric
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۳۷';
+const APP_VERSION = '۳۸';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -286,6 +286,10 @@ function todo() {
   const next = setupSteps(S.settings, S.products).find(s => !s.done);
   // Setup comes right after anything a customer is waiting for.
   if (next) L.splice(al.length + (freshReq ? 1 : 0), 0, { tone: 'o', t: next.text, d: 'قدم بعدی برای راه‌اندازی', act: next.id === 'first' ? 'new' : 'settings' });
+  // Getting the site ready (decision 37): the next step, with who does it; the whole list opens on tap.
+  const LS = launchSteps(S.settings, S.products), ln = LS.find(s => !s.done);
+  // Right after anything a customer is waiting for (like setup), so it is never cut off the list.
+  if (ln && S.products.some(p => p.onSite)) L.splice(al.length + (freshReq ? 1 : 0) + (todoOrd ? 1 : 0), 0, { tone: 'o', t: `آماده‌سازی سایت: ${ln.text}`, d: `${ln.who}؛ ${LS.filter(s => s.done).length} از ${LS.length} انجام شده`, act: 'launch' });
   if (sync.state.key && !S.who) L.push({ tone: 'o', t: 'بگویید این گوشی مال کیست', d: 'تا در تاریخچه معلوم باشد چه کسی چه کرده', act: 'settings' });
   if (!sync.state.key) L.push({ tone: 'o', t: 'حساب مشترک را وصل کنید', d: 'تا گوشی شما و سروین همیشه یکی باشند', act: 'settings' });
   return L.slice(0, 5);
@@ -1458,6 +1462,33 @@ function refreshFoot() {
 }
 
 // ---------- drift: approve today's prices ----------
+// Decision 37: everything left before the site is ready, for Servin and Farbod. Each step says who does it and goes
+// straight to the place; the steps the app cannot see are ticked by hand and shared between the two phones.
+const LAUNCH_ACT = { policy: 'settings:policy', pay: 'settings:pay' };
+async function openLaunch() {
+  const LS = launchSteps(S.settings, S.products), n = LS.filter(s => s.done).length;
+  if (!S.siteText) { try { const r = await fetch('site/data/site.json', { cache: 'no-cache' }); S.siteText = r.ok ? await r.json() : {}; } catch { S.siteText = {}; } }
+  const proc = ((S.siteText.brand || {}).process || []).map(x => `<li><b>${esc(x.title)}</b>: ${esc(x.text)}</li>`).join('');
+  const extra = {
+    photos: `<details class="explain"><summary>کدام عکس‌ها؟</summary><ol class="lnote">
+      <li>عکس اصلی صفحهٔ اول: قطعهٔ امضای آشنا روی مدل، عمودی</li><li>کالکشن آشنا، ۳ عکس: تور کنار نقره، کلوزآپ بافت، روی مدل</li>
+      <li>از تور تا نقره، ۴ عکس مربع: تور، آماده‌سازی، نقرهٔ خام، پرداخت با دست</li><li>در زندگی واقعی، ۳ عکس: قرار دوستانه، محیط کار، مهمانی</li>
+      <li>بسته‌بندی، ۱ عکس از بالا: جعبهٔ باز با شناسنامه و کارت</li><li>کارگاه، ۲ تا ۴ عکس: میز کار، دست‌ها، ابزار</li></ol>
+      <p>نور روز نرم، بدون متن روی عکس، با بیشترین کیفیت. برای کسی که در عکس است، اجازهٔ انتشار بگیرید.</p></details>`,
+    process: proc ? `<details class="explain"><summary>متن فعلی</summary><ol class="lnote">${proc}</ol><p>اگر با کار واقعی نمی‌خواند، درستش را برای فربد بفرستید.</p></details>` : '',
+    test: '<p class="lsub">از سایت یک قطعهٔ ارزان سفارش دهید، کارت‌به‌کارت کنید و فیش بفرستید؛ بعد در اپ «پرداخت تأیید شد» را بزنید.</p>',
+    iran: '<p class="lsub">بدون فیلترشکن، با خط ایرانسل و همراه اول، صفحهٔ اصلی، یک قطعه و سبد را باز کنید.</p>',
+  };
+  openSheet(`<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button><span class="sec">${say(`${n} از ${LS.length} انجام شده`)}</span></div>
+    <h2 class="q">آماده‌سازی سایت</h2>
+    <div class="group launch">${LS.map(s => `<div class="cell col lstep ${s.done ? 'done' : ''}">
+      <div class="lrow"><i class="lcheck" aria-hidden="true">${s.done ? '✓' : ''}</i><span class="c-main"><b>${s.text}</b>
+        <small>${say(s.who + (s.left && !s.done ? `؛ ${s.left} ${s.unit} مانده` : ''))}</small></span>
+        ${s.manual ? `<button class="pill" data-lmark="${s.id}" aria-pressed="${s.done}">${s.done ? 'برگردان' : 'انجام شد'}</button>`
+          : !s.done ? `<button class="pill" data-act="${LAUNCH_ACT[s.id] || s.act}">برو</button>` : ''}</div>
+      ${!s.done && extra[s.id] ? extra[s.id] : ''}</div>`).join('')}</div>
+    <p class="foot">قدم‌هایی که اپ می‌بیند خودشان تیک می‌خورند؛ بقیه را هر کدام از شما که انجام داد تیک بزند تا روی گوشی دیگر هم دیده شود.</p>`);
+}
 function openDrift() {
   const list = drifted(S.products, S.settings);
   if (!list.length) return;
@@ -1554,6 +1585,10 @@ async function doAct(a) {
   if (a === 'new') return openEditor(null);
   if (a === 'settings') return goTab('settings');
   if (a === 'drift') return openDrift();
+  if (a === 'launch') return openLaunch();
+  if (a === 'home') { closeSheet(); S.filter = 'site'; return goTab('home'); }
+  if (a.startsWith('settings:')) { closeSheet(); goTab('settings'); const sel = { policy: '[data-polon]', pay: '[data-payopen]' }[a.slice(9)];
+    const el = sel && $(sel); if (el) el.scrollIntoView({ block: 'center', behavior: REDUCED() ? 'auto' : 'smooth' }); return; }
   if (a === 'requests') { S.sv = 'ord'; return goTab('sales'); }
   if (a.startsWith('order:')) { const o = S.orders.find(x => x.id === a.slice(6)); return o && openOrder(o); }
   if (a.startsWith('edit:')) return openEditor(S.products.find(p => p.id === a.slice(5)));
@@ -1580,6 +1615,8 @@ function bind() {
     if ('undo' in ds) { const f = S.undo; S.undo = null; $('#undo').classList.remove('show'); if (f) { await f(); island('برگردانده شد'); } return; }
     if ('close' in ds) { S.inv = null; S.preview = null; if (S.ed && S.ed.order) S.ed = null; S.ord = null; S.cust = null; S.exp = null; S.req = null; return S.ed ? closeEditor() : (closeSheet(), render()); }
     if ('new' in ds) return openEditor(null);
+    if (ds.lmark) { const L = S.settings.launch ||= {}; L[ds.lmark] = !L[ds.lmark]; await saveSettings();
+      const s = launchSteps(S.settings, S.products).find(x => x.id === ds.lmark); logEvent(`آماده‌سازی سایت: «${s.text}» ${L[ds.lmark] ? 'انجام شد' : 'برگردانده شد'}`); return openLaunch(); }
     if (ds.act) return doAct(ds.act);
     if (ds.filter) { S.filter = ds.filter; return render(); }
     if ('todomore' in ds) { S.todoOpen = !S.todoOpen; return render(); }

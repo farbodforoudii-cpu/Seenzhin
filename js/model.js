@@ -179,6 +179,28 @@ export function setupSteps(settings, products) {
   ];
 }
 
+// Getting the site ready (decision 37): a checklist for Servin and Farbod. Steps the app can see tick themselves;
+// the rest (photos, a test purchase, opening the site from inside Iran) are ticked by hand and shared by sync.
+export const LAUNCH_POLICY = ['shipping', 'exchange', 'services', 'packaging'];
+export function launchSteps(settings, products) {
+  const site = products.filter(p => p.onSite), man = (settings && settings.launch) || {}, P = (settings && settings.policy) || {};
+  const noRole = site.filter(p => !p.role), jewel = site.filter(p => p.cat === 'jewelry' && !String(p.dims || '').trim());
+  const pol = LAUNCH_POLICY.filter(k => P[k]).length;
+  return [
+    { id: 'policy', who: 'سروین', text: 'متن ارسال، تعویض و خدمات را بخوانید و هر کدام را روشن یا خاموش کنید', done: pol === LAUNCH_POLICY.length,
+      left: LAUNCH_POLICY.length - pol, unit: 'بخش', act: 'settings' },
+    { id: 'roles', who: 'سروین و فربد', text: 'برای قطعه‌های روی سایت «نقش فروش» بگذارید', done: !!site.length && !noRole.length, left: noRole.length, unit: 'قطعه',
+      act: noRole.length ? 'edit:' + noRole[0].id : 'home' },
+    { id: 'dims', who: 'سروین', text: 'اندازه و نوع اتصال جواهرهای روی سایت را بنویسید', done: !!site.length && !jewel.length, left: jewel.length, unit: 'قطعه',
+      act: jewel.length ? 'edit:' + jewel[0].id : 'home' },
+    { id: 'photos', who: 'سروین، بعد فربد', text: 'عکس‌های برند را بگیرید و برای فربد بفرستید', done: !!man.photos, manual: true },
+    { id: 'process', who: 'سروین', text: 'متن چهار مرحلهٔ «از تور تا نقره» را تأیید کنید', done: !!man.process, manual: true },
+    { id: 'pay', who: 'سروین', text: 'کارت، شبا و دو هزینهٔ ارسال را وارد کنید و فروش در سایت را روشن کنید', done: !!(settings && settings.shop && settings.shop.open), act: 'settings' },
+    { id: 'test', who: 'فربد', text: 'یک خرید آزمایشی با مبلغ کم از سایت انجام دهید', done: !!man.test, manual: true },
+    { id: 'iran', who: 'فربد', text: 'سایت را از داخل ایران بدون VPN با دو گوشی باز کنید', done: !!man.iran, manual: true },
+  ];
+}
+
 // Units of a design, worked out from the invoices (never a counter, so two phones selling at once cannot lose a sale).
 // stock = how many Servin said were ready at stockAt (reserved ones included);
 // left = stock − sold after stockAt (paid invoices) − held by open invoices (deposit or unpaid).

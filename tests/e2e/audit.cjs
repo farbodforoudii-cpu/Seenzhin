@@ -88,6 +88,12 @@ const sheetShot = async (pg, name) => { await pg.waitForTimeout(450); await chec
     await pg.click('[data-soview="o1"]'); await sheetShot(pg, `${tag}-8-siteorder`); await pg.click('#sheet [data-back]');
     await pg.click('[data-rview="r1"]').catch(() => {}); await sheetShot(pg, `${tag}-9-request`); await pg.click('#sheet [data-back]').catch(() => {});
     await pg.click('[data-tab="home"]'); await pg.waitForTimeout(300);
+    // Decision 37: the site-ready checklist, from «کارهای امروز».
+    if (await pg.locator('[data-todomore]').count()) await pg.click('[data-todomore]');
+    await pg.click('[data-act="launch"]'); await pg.waitForSelector('#sheet .launch'); await sheetShot(pg, `${tag}-12-launch`);
+    await pg.click('#sheet [data-lmark="test"]'); await pg.waitForTimeout(300);
+    if (!(await pg.locator('#sheet .lstep.done [data-lmark="test"]').count())) issues.push(`${tag}: launch step not ticked by hand`);
+    await pg.click('#sheet [data-lmark="test"]'); await pg.waitForTimeout(200); await pg.click('#sheet [data-back]');
     await pg.click('[data-edit="p1"]'); await sheetShot(pg, `${tag}-10-product`);
     // Decision 37: the piece certificate from «بیشتر».
     await pg.click('#sheet [data-more]'); await pg.click('#sheet [data-cert]'); await pg.waitForSelector('#sheet .inv-img', { timeout: 8000 }); await sheetShot(pg, `${tag}-11-certificate`);

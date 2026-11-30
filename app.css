@@ -455,3 +455,13 @@ select.bare { border: 0; background: none; font: inherit; color: var(--ink); tex
 .cell.coll textarea:focus { outline: 2px solid color-mix(in srgb, var(--acc) 50%, transparent); }
 .cell.col:has(input.txt) > span:first-child { flex: none; }
 .cell.col > input.bare.txt { flex: none; width: 100%; }
+
+/* decision 37: getting the site ready */
+.launch .lrow { display: flex; align-items: center; gap: 12px; }
+.launch .lcheck { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--sep); display: grid; place-items: center; font-style: normal; font-size: 14px; color: #fff; }
+.launch .done .lcheck { background: var(--g); border-color: var(--g); }
+.launch .done b { color: var(--sec); font-weight: 500; }
+.launch .pill { flex: none; }
+.launch .explain { margin: 4px 0 0; }
+.lnote { margin: 6px 0; padding-inline-start: 20px; line-height: 1.9; font-size: 14.5px; }
+.lsub { margin: 2px 0 0; padding-inline-start: 38px; color: var(--sec); font-size: 14px; line-height: 1.8; }
