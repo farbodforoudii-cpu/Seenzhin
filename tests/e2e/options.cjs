@@ -8,7 +8,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   const b = await chromium.launch(), errors = [];
   for (const scheme of ['light', 'dark']) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, colorScheme: scheme, locale: 'fa-IR', serviceWorkers: 'block', acceptDownloads: true });
-    const pg = await ctx.newPage(); pg.on('dialog', d => d.accept(d.type() === 'prompt' ? 'آشنا' : undefined));
+    const pg = await ctx.newPage(); pg.on('dialog', d => d.accept(d.type() === 'prompt' ? 'باغ' : undefined));
     await pg.route('**/hesab-man/data/prices.json', r => r.fulfill({ json: { at: '2026-11-26T18:25:35Z', now: { silver: { p: 150000 } } } }));
     pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => m.type() === 'error' && errors.push(m.text()));
     await pg.goto('http://localhost:8771/'); await pg.waitForTimeout(400);
@@ -28,16 +28,17 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
     // settings: a collection and the preparation time
     await pg.click('[data-tab="settings"]'); await pg.waitForTimeout(300);
     await pg.click('[data-colnew]'); await pg.waitForTimeout(500);
-    ok(await pg.locator('[data-colname]').inputValue() === 'آشنا', `${scheme}: collection «آشنا» made`);
-    await pg.fill('[data-coldesc]', 'نقره‌هایی که آشنا به نظر می‌رسند.'); await pg.click('[data-colstatus][data-val="soon"]'); await pg.waitForTimeout(900);
+    // Decision 41: ASHNA, JEWELRY, OBJECTS are always there (no delete or status); a new one comes after them.
+    ok(await pg.locator('[data-colname]').count() === 4 && await pg.locator('[data-coldel]').count() === 1 && await pg.locator('[data-colname]').last().inputValue() === 'باغ', `${scheme}: three fixed collections + «باغ» made`);
+    await pg.locator('[data-coldesc]').last().fill('نقره‌هایی از باغ.'); await pg.click('[data-colstatus][data-val="soon"]'); await pg.waitForTimeout(900);
     const st = await pg.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => r(q.result); });
       return new Promise(r => { const q = db.transaction('kv').objectStore('kv').get('settings'); q.onsuccess = () => r(q.result); }); });
-    ok(st.collections.length === 1 && st.collections[0].status === 'soon' && st.collections[0].desc.includes('آشنا'), `${scheme}: collection text and «soon» saved`);
-    await pg.locator('.coll').scrollIntoViewIfNeeded(); await pg.screenshot({ path: `${OUT}options-settings-${scheme}.png` });
+    ok(st.collections.map(c => c.id).slice(0, 3).join() === 'ashna,jewelry,objects' && st.collections[3].status === 'soon' && st.collections[3].desc.includes('باغ'), `${scheme}: collection text and «soon» saved`);
+    await pg.locator('.coll').last().scrollIntoViewIfNeeded(); await pg.screenshot({ path: `${OUT}options-settings-${scheme}.png` });
     // product: collection, single price (suggestion), sizes, ready, main photo
     await pg.click('[data-tab="home"]'); await pg.waitForTimeout(300);
     await pg.click('[data-edit="e1"]'); await pg.waitForTimeout(700);
-    await pg.selectOption('[data-pcoll]', { label: 'آشنا' });
+    await pg.selectOption('[data-pcoll]', { label: 'باغ' });
     await pg.click('[data-usesingle]'); await pg.waitForTimeout(300);
     ok(await pg.locator('[data-num="single"]').inputValue() === '۶٬۰۵۰٬۰۰۰', `${scheme}: single suggestion = half of 11,000,000 + 10%, rounded`);
     await pg.fill('[data-sizes]', '۱ 2'); await pg.waitForTimeout(1200);
@@ -52,7 +53,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
     await pg.click('[data-save]'); await pg.waitForTimeout(700);
     const p = await pg.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => r(q.result); });
       return new Promise(r => { const q = db.transaction('products').objectStore('products').get('e1'); q.onsuccess = () => r(q.result); }); });
-    ok(p.collection === st.collections[0].id && p.single === 6050000 && JSON.stringify(p.sizes) === '[{"v":"1","ready":true},{"v":"2","ready":false}]' && p.photos[0] === 'ph2',
+    ok(p.collection === st.collections[3].id && p.single === 6050000 && JSON.stringify(p.sizes) === '[{"v":"1","ready":true},{"v":"2","ready":false}]' && p.photos[0] === 'ph2',
       `${scheme}: saved — collection, single 6,050,000, sizes 1 ready / 2 made, ph2 first`);
     // the catalog file the site gets
     await pg.click('[data-tab="settings"]'); await pg.waitForTimeout(300);
@@ -60,7 +61,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
     const cat = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
     const it = cat.items[0];
     ok(it.collection === p.collection && it.single === 6050000 && it.sizes.length === 2 && it.photos[0].id === 'ph2', `${scheme}: catalog item carries the options`);
-    ok(cat.collections[0].name === 'آشنا' && cat.collections[0].status === 'soon' && cat.prep.min === 10 && cat.prep.max === 14, `${scheme}: catalog carries collections and preparation 10–14`);
+    ok(cat.collections[3].name === 'باغ' && cat.collections[3].status === 'soon' && cat.prep.min === 10 && cat.prep.max === 14, `${scheme}: catalog carries collections and preparation 10–14`);
     ok(!JSON.stringify(cat).includes('1500000'), `${scheme}: no cost in the catalog`);
     await ctx.close();
   }

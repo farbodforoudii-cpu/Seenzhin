@@ -21,7 +21,7 @@ const sample = { ...live, collections: [{ id: 'ashna', name: 'آشنا', desc: '
     // earring: pair ↔ single
     const e0 = sample.items.find(i => i.id === ear[0].id);
     await pg.goto(`http://localhost:8771/site/#/p/${e0.id}`); await pg.waitForTimeout(1200);
-    ok(await pg.locator('.coll-link').innerText() === 'از کالکشن آشنا', `${tag}: «from collection» link`);
+    ok(await pg.locator('.coll-link').innerText() === 'از مجموعهٔ آشنا', `${tag}: «from collection» link`);
     await pg.locator('label.radio', { hasText: 'لنگهٔ تک' }).click(); await pg.waitForTimeout(400);
     const wa = decodeURIComponent(await pg.locator('.info a[href*="wa.me"]').first().getAttribute('href'));
     ok(wa.includes('انتخاب: لنگهٔ تک') && wa.includes(e0.single.toLocaleString('en').replace(/,/g, '٬').replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d])), `${tag}: single changes the price in the message`);
@@ -41,9 +41,10 @@ const sample = { ...live, collections: [{ id: 'ashna', name: 'آشنا', desc: '
     ok(!(await pg.locator('.prep').count()), `${tag}: ready size → no preparation note`);
     // collections
     await pg.goto('http://localhost:8771/site/#/collections'); await pg.waitForTimeout(800);
-    ok(await pg.locator('.coll-card').count() === 2 && await pg.locator('.coll-card .soon').count() === 1, `${tag}: collections page, one «به‌زودی»`);
+    // Decision 41: the three fixed collections come first («آشنا» here stands in for an old named one).
+    ok(await pg.locator('.coll-card').count() === 4 && await pg.locator('.coll-card .soon').count() === 1, `${tag}: collections page, one «به‌زودی»`);
     await pg.screenshot({ path: OUT + `opt-collections-${tag}.png` });
-    await pg.locator('.coll-card').first().click(); await pg.waitForTimeout(800);
+    await pg.locator('.coll-card', { hasText: 'آشنا' }).first().click(); await pg.waitForTimeout(800);
     ok(await pg.locator('.card').count() === 4, `${tag}: collection page shows its 4 works`);
     // Mix & Match
     await pg.locator('.coll-head .btn').click(); await pg.waitForTimeout(800);
@@ -55,7 +56,7 @@ const sample = { ...live, collections: [{ id: 'ashna', name: 'آشنا', desc: '
     const mixWa = decodeURIComponent(await pg.locator('.mix-send a[href*="wa.me"]').getAttribute('href'));
     ok(mixWa.includes('گوش راست') && mixWa.includes('گوش چپ'), `${tag}: Mix message names both ears`);
     await pg.evaluate(() => scrollTo(0, 0)); await pg.screenshot({ path: OUT + `opt-mix-${tag}.png` });
-    ok(await pg.locator('.nav [data-navcoll]').evaluate(a => !a.hidden), `${tag}: «مجموعه‌ها» in the menu`);
+    ok(await pg.locator('.nav [data-navc]').count() === 3 && await pg.locator('.nav [data-navc]').first().getAttribute('href') === '#/collection/ashna', `${tag}: live collections in the menu, ASHNA first`);
     ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag}: no horizontal scroll`);
     ok(errs.length === 0, `${tag}: no console errors ${errs.join(' | ')}`);
     await ctx.close();

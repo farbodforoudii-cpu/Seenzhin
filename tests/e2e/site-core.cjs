@@ -51,8 +51,10 @@ const sample = async pg => {
       await pg.click('#menuBtn'); await pg.waitForTimeout(250);
       ok(await pg.isVisible('#nav a[href="#/custom"]'), `${tag}: phone menu opens`);
       await pg.screenshot({ path: `${OUT}${tag}-menu.png` });
-      await pg.click('#nav a[href="#/shop"]');
-    } else await pg.click('#nav a[href="#/shop"]');
+      ok(await pg.locator('#nav [data-navc]').first().innerText() === 'ASHNA', `${tag}: ASHNA first in the menu`);   // decision 41
+      await pg.click('#nav a[href="#/custom"]'); await pg.waitForTimeout(200);
+    }
+    await pg.evaluate(() => { location.hash = '#/shop'; });
     await pg.waitForSelector('.tools');
     ok(await pg.locator('.card').count() === 8, `${tag} shop: all 8`);
     await pg.click('.chip:has-text("برای فضا")'); await pg.waitForTimeout(150);   // decision 37: panel + sculpture
