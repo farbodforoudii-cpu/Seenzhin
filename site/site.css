@@ -584,3 +584,27 @@ html, body { overflow-x: clip; }
   .h .btn.light { background: var(--ink); color: var(--paper); border-color: var(--ink); }
   .h-link { color: var(--ink); border-bottom-color: var(--line); }
 }
+
+/* ---------- entrance: the photo opens from a gold frame as you scroll (decision 37) ---------- */
+.stage { --e: 0; --fx: 18vw; --fy: 22svh; --ho: 0px; position: relative; margin-top: -20px; height: 220svh; }
+@media (max-width: 759px) { .stage { height: 190svh; --fx: 9vw; } }
+@media (prefers-reduced-motion: reduce) { .stage { height: 100svh; } }
+/* Under the header (64px, in the page flow): the stage fills the rest of the screen. */
+.stage-in { position: sticky; top: calc(64px + env(safe-area-inset-top)); height: calc(100svh - 64px - env(safe-area-inset-top)); overflow: hidden; }
+.stage-media { position: absolute; inset: 0; background: var(--well);
+  clip-path: inset(calc((var(--fy) + var(--ho)) * (1 - var(--e))) calc(var(--fx) * (1 - var(--e))) calc((var(--fy) - var(--ho)) * (1 - var(--e)))); }
+.stage-media img { animation: none; width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(calc(1.14 - .14 * var(--e))); }
+.stage-frame { position: absolute; inset: calc((var(--fy) + var(--ho)) * (1 - var(--e)) - 10px) calc(var(--fx) * (1 - var(--e)) - 10px) calc((var(--fy) - var(--ho)) * (1 - var(--e)) - 10px);
+  border: 1px solid var(--gold-wire); opacity: calc(1 - 1.6 * var(--e)); pointer-events: none; }
+.stage-frame i { position: absolute; width: 12px; height: 12px; border: 0 solid var(--gold); }
+.stage-frame i:nth-child(1) { top: -5px; left: -5px; border-width: 1px 0 0 1px; }
+.stage-frame i:nth-child(2) { top: -5px; right: -5px; border-width: 1px 1px 0 0; }
+.stage-frame i:nth-child(3) { bottom: -5px; left: -5px; border-width: 0 0 1px 1px; }
+.stage-frame i:nth-child(4) { bottom: -5px; right: -5px; border-width: 0 1px 1px 0; }
+.stage-t { position: absolute; inset-inline: 0; margin: 0; text-align: center; padding-inline: 16px; line-height: 1;
+  font-size: clamp(2rem, 1.1rem + 4.2vw, 4.6rem); opacity: calc(1 - 1.7 * var(--e)); pointer-events: none; }
+.stage-t.up { bottom: calc(100% - var(--fy) - var(--ho) + 24px); transform: translateY(calc(var(--e) * -140px)); }
+.stage-t.down { top: calc(100% - var(--fy) + var(--ho) + 24px); transform: translateY(calc(var(--e) * 140px)); font-style: italic; color: var(--gold); }
+.intro { display: grid; justify-items: center; gap: 22px; text-align: center; padding: clamp(48px, 8vw, 96px) 0 0; }
+.intro-line { margin: 0; font-size: clamp(1.2rem, 1rem + 1vw, 1.7rem); font-weight: 300; max-width: 24ch; text-wrap: balance; }
+.intro-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px 26px; }

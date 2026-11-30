@@ -146,13 +146,20 @@ function home() {
   const works = top.slice(0, 8), ash = ashnaOf(), A = b.ashna || {};
   // 1–2. One full-bleed photo, the brand line over it, one way in.
   const heroPic = b.hero ? img(b.hero, b.heroAlt || 'سین‌ژین روی مدل', 'h-img') : best ? photo(best, 0, 'h-img') : '';
-  let h = heroPic ? `<section class="h bleed">
-      <div class="h-media">${heroPic}</div>
-      <div class="h-text">
-        <h1 class="serif" lang="en" dir="ltr">Objects of personal expression.</h1>
-        <p>قطعاتی دست‌ساز، برای سلیقه‌ای که از آنِ خودتان است.</p>
-        <div class="h-actions"><a class="btn light" href="#/shop">مشاهده و خرید محصولات</a><a class="h-link" href="#/custom">سفارش اختصاصی</a></div>
+  // Entrance (decision 37, after a 21st.dev idea): the photo starts in a thin gold frame between the two halves of the
+  // brand line; scrolling opens it to the full screen. Then the Persian line and the two ways in.
+  let h = heroPic ? `<section class="stage bleed" data-stage>
+      <div class="stage-in">
+        <div class="stage-media">${heroPic}</div>
+        <span class="stage-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <h1 class="sr">Objects of personal expression.</h1>
+        <p class="stage-t up serif" lang="en" dir="ltr" aria-hidden="true">Objects of</p>
+        <p class="stage-t down serif" lang="en" dir="ltr" aria-hidden="true">personal expression.</p>
       </div>
+    </section>
+    <section class="intro">
+      <p class="intro-line">قطعاتی دست‌ساز، برای سلیقه‌ای که از آنِ خودتان است.</p>
+      <div class="intro-actions"><a class="btn primary" href="#/shop">مشاهده و خرید محصولات</a><a class="link" href="#/custom">سفارش اختصاصی</a></div>
     </section>`
     : `<section class="hero"><div class="hero-text"><h1 class="serif" lang="en" dir="ltr">Objects of personal expression.</h1>
       <p class="lead">قطعاتی دست‌ساز، برای سلیقه‌ای که از آنِ خودتان است.</p>
@@ -749,6 +756,7 @@ function render() {
   if (key !== lastPage) { if (r.page !== 'shop' || !lastPage.startsWith('shop')) window.scrollTo(0, 0); lastPage = key; }
   bindGallery();
   rollPrices();
+  driveStage();
   closeMenu();
   if (S.focusSearch && r.page === 'shop') { S.focusSearch = false; const q = $('[data-shopform] input[name=q]'); if (q) { q.scrollIntoView({ block: 'center' }); q.focus(); } }
 }
@@ -766,6 +774,25 @@ function setProductMeta(p) {
 }
 
 // ---------- number roll: the price counts up once when a product opens ----------
+// The entrance frame follows the scroll: --e goes 0 → 1 over the first part of the stage (eased), and the CSS
+// opens the frame, fades its border and moves the two lines apart. Nothing moves with reduced motion.
+let stageRaf = 0;
+function driveStage() {
+  stageRaf = 0;
+  const st = $('[data-stage]'); if (!st) return;
+  const vw = document.documentElement.clientWidth, inner = st.firstElementChild, vh = inner ? inner.clientHeight : innerHeight;
+  const fw = Math.min(vw * (vw < 760 ? 0.82 : 0.62), 940), fh = Math.min(vw < 760 ? fw * 1.12 : fw * 0.62, vh * (vw < 760 ? 0.5 : 0.56));
+  st.style.setProperty('--fx', ((vw - fw) / 2).toFixed(1) + 'px');
+  st.style.setProperty('--fy', ((vh - fh) / 2).toFixed(1) + 'px');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { st.style.setProperty('--e', 0); return; }
+  const r = st.getBoundingClientRect(), top = inner ? parseFloat(getComputedStyle(inner).top) || 0 : 0, run = Math.max(1, r.height - vh);
+  const p = Math.min(1, Math.max(0, (top - r.top) / run)), x = Math.min(1, p / 0.78), e = x * x * (3 - 2 * x);
+  st.style.setProperty('--e', e.toFixed(4));
+}
+const stageTick = () => { if (!stageRaf) stageRaf = requestAnimationFrame(driveStage); };
+addEventListener('scroll', stageTick, { passive: true });
+addEventListener('resize', stageTick);
+
 function rollPrices() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   document.querySelectorAll('[data-roll]').forEach(el => {
