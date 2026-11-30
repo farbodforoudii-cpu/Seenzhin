@@ -5,9 +5,12 @@ const fs = require('fs');
 const OUT = process.env.OUT || '/tmp/audit/site/'; fs.mkdirSync(OUT, { recursive: true });
 const live = JSON.parse(fs.readFileSync(__dirname + '/../../site/data/catalog.json', 'utf8'));
 const ears = live.items.filter(i => i.type === 'گوشواره').slice(0, 3), ring = live.items.find(i => i.type !== 'گوشواره');
-const sample = { ...live, collections: [{ id: 'ashna', name: 'آشنا', desc: 'نقره‌هایی که آشنا به نظر می‌رسند.', status: 'live' }, { id: 'nx', name: 'مجموعهٔ تازه', desc: '', status: 'soon' }], prep: { min: 10, max: 14 },
+// Decision 37: jewelry by kind, «برای فضا» for the rest; the ring is a signature piece; two policy texts switched on.
+const JEW = ['انگشتر', 'گوشواره', 'گردنبند', 'دستبند', 'گل‌سینه', 'اکسسوری'];
+live.items = live.items.map(i => i.category === 'جواهرات' || JEW.includes(i.category) ? { ...i, category: i.type || 'گوشواره' } : { ...i, category: 'برای فضا' });
+const sample = { ...live, policy: { shipping: 'ارسال به سراسر ایران با پست پیشتاز. قطعه‌های آماده ۲ تا ۴ روز کاری پس از تأیید پرداخت ارسال می‌شوند.', packaging: 'هر قطعه در جعبهٔ سین‌ژین، با شناسنامه و راهنمای نگهداری.' }, collections: [{ id: 'ashna', name: 'آشنا', desc: 'نقره‌هایی که آشنا به نظر می‌رسند.', status: 'live' }, { id: 'nx', name: 'مجموعهٔ تازه', desc: '', status: 'soon' }], prep: { min: 10, max: 14 },
   items: live.items.map(i => ears.includes(i) ? { ...i, collection: 'ashna', single: Math.round(i.price * 0.55 / 50000) * 50000, availability: 'available' }
-    : i === ring ? { ...i, type: 'انگشتر', collection: 'ashna', sizes: [{ v: '52', ready: true }, { v: '56', ready: false }], availability: 'available' } : i) };
+    : i === ring ? { ...i, type: 'انگشتر', category: 'انگشتر', role: 'signature', dims: 'پهنای ۸ میلی‌متر', collection: 'ashna', sizes: [{ v: '52', ready: true }, { v: '56', ready: false }], availability: 'available' } : i) };
 const me = { id: 'u1', phone: '09123456789', name: 'مریم کاظمی', birth: '1375/05/12', email: null };
 const order = { id: 'o' + '0'.repeat(32).slice(1) + '1', code: '481203', status: 'await', times: {}, receipts: [], createdAt: new Date().toISOString(),
   items: [{ productId: ears[0].id, title: ears[0].title, kind: 'single', size: null, qty: 1, price: 1600000, made: false }, { productId: ring.id, title: ring.title, kind: 'pair', size: '56', qty: 1, price: ring.price, made: true }],
@@ -42,6 +45,12 @@ async function check(pg, name) {
   for (const [tag, dev, scheme] of DEV) {
     const ctx = await b.newContext({ ...dev, colorScheme: scheme });
     await ctx.route('**/site/data/catalog.json', r => r.fulfill({ json: sample }));
+    if (process.env.BRAND) await ctx.route('**/site/data/site.json', r => {
+      const s = JSON.parse(fs.readFileSync(__dirname + '/../../site/data/site.json', 'utf8')), ph = live.items.flatMap(i => i.photos.map(p => typeof p === 'string' ? p : p.url || p.small)).filter(Boolean);
+      const at = k => ph[k % ph.length];
+      s.brand = { ...s.brand, hero: at(1), ashna: { ...s.brand.ashna, photos: [at(4), at(6), at(8)] }, process: s.brand.process.map((x, k) => ({ ...x, photo: at(k + 2) })),
+        style: [{ photo: at(0), caption: 'قرار دوستانه' }, { photo: at(3), caption: 'محیط کار' }, { photo: at(5), caption: 'مهمانی شبانه' }], about: [at(7), at(9)], packaging: at(10) };
+      r.fulfill({ json: s }); });
     await ctx.route(/supabase\.co/, r => { const fn = r.request().url().split('/rpc/')[1];
       if (fn === 'shop_terms') return r.fulfill({ json: { open: true, ship: { tehran: 150000, other: 250000, freeOver: 30000000 } } });
       if (fn === 'shop_me') return r.fulfill({ json: me });
@@ -55,6 +64,11 @@ async function check(pg, name) {
       ['13-account', '#/account'], ['14-cart', '#/cart'], ['15-checkout', '#/checkout'], ['16-order', `#/order/${order.id}`], ['17-notfound', '#/xyz']];
     for (const [name, hash] of P) {
       await pg.goto('http://localhost:8771/site/' + hash); await pg.waitForTimeout(name === '01-home' ? 1600 : 900);
+      // Full-page shots: load the lazy photos first, so nothing below the fold is an empty box.
+      // (Chromium paints lazy photos only once they have been scrolled into view.)
+      const H = await pg.evaluate(() => document.documentElement.scrollHeight);
+      for (let y = 0; y < H; y += 600) { await pg.evaluate(v => scrollTo(0, v), y); await pg.waitForTimeout(120); }
+      await pg.evaluate(() => scrollTo(0, 0)); await pg.waitForTimeout(400);
       await check(pg, `${tag}-${name}`); await pg.screenshot({ path: `${OUT}${tag}-${name}.png`, fullPage: true });
     }
     await ctx.close();

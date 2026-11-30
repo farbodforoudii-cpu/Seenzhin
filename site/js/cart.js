@@ -70,7 +70,10 @@ export function orderPayload(lines, f) {
     items: lines.filter(l => !l.gone).map(l => ({ id: l.p.id, kind: l.item.kind, size: l.item.size || '', qty: l.qty, made: !!l.ch.made })),
     region: f.region,
     address: { recipient: String(f.recipient).trim(), phone: latinDigits(f.phone).replace(/[\s\-()]/g, ''), city: String(f.city).trim(), address: String(f.address).trim(), postal: cleanPostal(f.postal) },
-    note: String(f.note || '').trim(),
+    // Decision 37: a gift, with a short note for the card. Also written into the note, so it reaches Servin even
+    // before the server knows gifts (supabase/brand-37.sql).
+    note: [f.gift ? `هدیه است؛ قیمت روی بسته نیاید.${String(f.giftNote || '').trim() ? ` یادداشت کارت: ${String(f.giftNote).trim().slice(0, 200)}` : ''}` : '', String(f.note || '').trim()].filter(Boolean).join('\n').slice(0, 500),
+    ...(f.gift ? { gift: true, giftNote: String(f.giftNote || '').trim().slice(0, 200) } : {}),
   };
 }
 

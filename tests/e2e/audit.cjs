@@ -69,7 +69,7 @@ const sheetShot = async (pg, name) => { await pg.waitForTimeout(450); await chec
         subtotal: 9500000, shipping: 250000, total: 9750000, region: 'other', address: { recipient: 'مریم کاظمی', phone: '09123456789', city: 'اصفهان', address: 'خیابان چهارباغ، کوچهٔ سوم، پلاک ۱۲', postal: '8134567890' }, note: 'برای هدیه است', createdAt: iso(now - 7200e3), updatedAt: iso(now - 7200e3) });
       await put('receipts', { id: 'f1', kind: 'receipt', orderId: 'o1', code: '481203', amount: 9750000, ref: '889911', image: c0(), total: 9750000, at: iso(now - 1800e3) });
       function c0() { const c = document.createElement('canvas'); c.width = 300; c.height = 500; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 300, 500); g.fillStyle = '#333'; g.font = '20px sans-serif'; g.fillText('Receipt 9,750,000', 30, 80); return c.toDataURL('image/jpeg', .7); }
-      await put('signals', { id: 'sg1', day: iso(now).slice(0, 10), counts: { p1: { view: 14, save: 2, ask: 1 }, p4: { view: 6 } } });
+      await put('signals', { id: 'sg1', day: iso(now).slice(0, 10), counts: { p1: { view: 14, save: 2, ask: 1, cart: 3, checkout: 2 }, p4: { view: 6, cart: 1 } } });
     });
     await pg.reload(); await pg.waitForTimeout(1300);
     await shot(pg, `${tag}-1-home`);
@@ -79,6 +79,10 @@ const sheetShot = async (pg, name) => { await pg.waitForTimeout(450); await chec
     await pg.click('[data-tab="money"]'); await shot(pg, `${tag}-5-money`);
     await pg.click('[data-tab="analysis"]'); await shot(pg, `${tag}-6-analysis`);
     await pg.click('[data-tab="settings"]'); await shot(pg, `${tag}-7-settings`);
+    // Decision 37: close-ups of the new parts (after the entrance animation).
+    const part = async (sel, name) => { const l = pg.locator(sel).first(); await l.scrollIntoViewIfNeeded(); await pg.waitForTimeout(900); await l.screenshot({ path: OUT + `${tag}-${name}.png` }); };
+    await part('.group:has([data-polon])', '7b-policy');
+    await pg.click('[data-tab="analysis"]'); await part('.group.funnel', '6b-funnel');
     // sheets
     await pg.click('[data-tab="sales"]'); await pg.click('[data-sv="ord"]'); await pg.waitForTimeout(300);
     await pg.click('[data-soview="o1"]'); await sheetShot(pg, `${tag}-8-siteorder`); await pg.click('#sheet [data-back]');

@@ -67,7 +67,9 @@ declare
   rcp text := btrim(coalesce(a->>'recipient', '')); rph text := public.shop_phone(a->>'phone');
   cty text := btrim(coalesce(a->>'city', '')); adr text := btrim(coalesce(a->>'address', ''));
   post text := translate(regexp_replace(coalesce(a->>'postal', ''), '[\s\-]', '', 'g'), '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789');
-  nt text := btrim(coalesce(p->>'note', '')); n int; rid text; cd text; ts timestamptz := clock_timestamp(); at text; msg text; o jsonb;
+  nt text := btrim(coalesce(p->>'note', ''));
+  gift boolean := coalesce(p->>'gift', '') = 'true'; gnote text := case when coalesce(p->>'gift', '') = 'true' then btrim(coalesce(p->>'giftNote', '')) else '' end;   -- decision 37
+  n int; rid text; cd text; ts timestamptz := clock_timestamp(); at text; msg text; o jsonb;
 begin
   if not public.shop_open(s) then return jsonb_build_object('error', 'closed'); end if;
   if jsonb_typeof(p->'items') is distinct from 'array' or jsonb_array_length(p->'items') not between 1 and 10 then raise exception 'bad items'; end if;
@@ -78,6 +80,7 @@ begin
   if length(adr) not between 10 and 300 then raise exception 'bad address'; end if;
   if post !~ '^[0-9]{10}$' then raise exception 'bad postal'; end if;
   if length(nt) > 500 then raise exception 'too long'; end if;
+  if length(gnote) > 200 then raise exception 'too long'; end if;
   -- Limits: three unpaid orders per customer, thirty new orders an hour in all.
   select count(*) into n from public.eco_items e
     where e.space_id = sp and e.app = 'seenzhin' and e.kind = 'request' and e.data->'value'->>'type' = 'order'
@@ -123,12 +126,13 @@ begin
   msg := 'سفارش ' || cd || E' از سایت\n' || (select string_agg('• ' || (l->>'title')
       || case when l->>'kind' = 'single' then '، لنگهٔ تک' else '' end || coalesce('، سایز ' || (l->>'size'), '')
       || case when (l->>'qty')::int > 1 then ' × ' || (l->>'qty') else '' end, E'\n') from jsonb_array_elements(lines) l)
-    || E'\nجمع با ارسال: ' || (sub + ship)::text || ' تومان' || E'\nنشانی: ' || cty || '، ' || adr;
+    || E'\nجمع با ارسال: ' || (sub + ship)::text || ' تومان' || E'\nنشانی: ' || cty || '، ' || adr
+    || case when gift then E'\nهدیه است' || coalesce(nullif(E'؛ یادداشت: ' || gnote, E'؛ یادداشت: '), '') else '' end;
   o := jsonb_build_object('id', rid, 'kind', 'request', 'v', 1, 'type', 'order', 'source', 'site', 'status', 'new', 'stage', 'await',
     'code', cd, 'customerId', c.id, 'name', c.name, 'phone', c.phone, 'insta', '', 'budget', '', 'productId', lines->0->>'productId',
     'message', msg, 'items', lines, 'subtotal', sub, 'shipping', ship, 'total', sub + ship, 'region', reg,
     'address', jsonb_build_object('recipient', rcp, 'phone', rph, 'city', cty, 'address', adr, 'postal', post),
-    'note', nt, 'createdAt', at, 'updatedAt', at);
+    'note', nt, 'gift', gift, 'giftNote', gnote, 'createdAt', at, 'updatedAt', at);
   insert into public.eco_items (space_id, id, app, kind, data)
   values (sp, 's:request:' || rid, 'seenzhin', 'request', jsonb_build_object('id', 's:request:' || rid, 'kind', 'request', 'key', rid,
     'app', 'seenzhin', 'updatedAt', at, 'value', o));

@@ -5,7 +5,7 @@
 import { buildCatalog } from '../../js/sitebuild.js';
 import { normalize, extrasOf } from './catalog.js';
 
-const FIELDS = ['title', 'desc', 'category', 'type', 'material', 'weight', 'price', 'availability', 'collection', 'single', 'sizes'];
+const FIELDS = ['title', 'desc', 'category', 'type', 'material', 'weight', 'price', 'availability', 'collection', 'single', 'sizes', 'role', 'dims', 'clasp'];
 // Saved items + live items → what to show. Live decides what is on the site and every field above; photos stay from
 // the saved catalog. A piece that is new on the server waits for its photos (the next scheduled build).
 // An empty answer while the site shows works is ignored (same guard as the scheduled build).

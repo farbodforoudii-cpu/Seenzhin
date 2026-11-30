@@ -28,5 +28,42 @@
   "_note": "Live prices, availability and options on every visit (decision 36); the saved catalog stays the fallback. Empty url = off.",
   "url": "https://kqldulgljqrpwrndiwgc.supabase.co/rest/v1/rpc/seenzhin_site_catalog",
   "key": "sb_publishable_YUtQ3YUZGyegh5zqAbgrtQ_UNvEeqfa"
+ },
+ "brand": {
+  "_note": "Brand photos and texts for the home page, «آشنا» and «دنیای سین‌ژین» (decision 37). Photos go in site/img/brand/; an empty path keeps that part hidden.",
+  "hero": "",
+  "heroAlt": "سین‌ژین روی مدل",
+  "ashna": {
+   "name": "آشنا",
+   "lead": "آشنا، بازآفرینی بافت‌هایی‌ست که از پیش می‌شناسیم.",
+   "text": "بافت‌هایی ظریف که در نقره، ماندگاری و شخصیت تازه‌ای پیدا کرده‌اند.",
+   "photos": []
+  },
+  "process": [
+   {
+    "title": "تور",
+    "text": "بافتی آشنا، انتخاب‌شده برای جزئیاتش.",
+    "photo": ""
+   },
+   {
+    "title": "آماده‌سازی",
+    "text": "بافت برای ریخته‌گری آماده می‌شود تا هیچ جزئی گم نشود.",
+    "photo": ""
+   },
+   {
+    "title": "نقره",
+    "text": "تور به نقره تبدیل می‌شود.",
+    "photo": ""
+   },
+   {
+    "title": "پرداخت",
+    "text": "پرداخت، لحیم و شکل‌دهی با دست.",
+    "photo": ""
+   }
+  ],
+  "style": [],
+  "about": [],
+  "packaging": "",
+  "_texts_note": "process texts are drafts until Servin confirms them (docs/BRAND-PHOTOS.md)"
  }
 }

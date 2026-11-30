@@ -44,7 +44,11 @@ assert.equal(normalize(null).length, 0);
 assert.equal(normalize({ nope: 1 }).length, 0);
 
 // Filters and sort; items without a price always go last.
-assert.deepEqual(filterItems(items, { cat: 'jewelry' }).map(p => p.id), ['1', '2']);
+// Decision 37: old catalogs read like new ones (each jewel its own category, panels and sculptures «برای فضا»).
+assert.deepEqual(filterItems(items, { cat: 'earrings' }).map(p => p.id), ['1']);
+assert.deepEqual(filterItems(items, { cat: 'space' }).map(p => p.id), ['3', '5']);
+assert.deepEqual([items[2].category, items[2].type], ['برای فضا', 'تابلوی نقره']);
+assert.equal(normalize([{ id: 9, title: 'گل', category: 'جواهرات', type: 'سنجاق' }])[0].category, 'گل‌سینه');
 assert.deepEqual(filterItems(items, { avail: 'available' }).map(p => p.id), ['1', '3']);
 assert.deepEqual(filterItems(items, { sort: 'cheap' }).map(p => p.id), ['2', '1', '5', '3']);
 assert.deepEqual(filterItems(items, { sort: 'dear' }).map(p => p.id), ['5', '1', '2', '3']);
@@ -53,8 +57,8 @@ assert.deepEqual(filterItems(items, { q: 'برنز' }).map(p => p.id), ['5']);  
 assert.deepEqual(filterItems(items, { q: 'نیست' }), []);
 assert.equal(catSlug('دسته‌ای تازه'), 'دسته‌ای تازه');
 
-assert.deepEqual(categoriesOf(items).map(c => [c.slug, c.count]), [['jewelry', 2], ['panel', 1], ['statue', 1]]);
-assert.deepEqual(related(items, items[0]).map(p => p.id)[0], '2');               // same category first
+assert.deepEqual(categoriesOf(items).map(c => [c.slug, c.count]), [['rings', 1], ['earrings', 1], ['space', 2]]);
+assert.deepEqual(related(items, items[0]).map(p => p.id)[0], '2');               // jewelry with jewelry (same type scores)
 assert.ok(!related(items, items[0]).some(p => p.id === '1'));
 
 // Specs: silver is shown as 925; unknown fields left out.

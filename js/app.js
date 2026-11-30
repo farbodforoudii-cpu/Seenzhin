@@ -9,7 +9,7 @@ import { renderCertificate, certNumber } from './certificate.js';
 import { totals, nextNumber, noFa, STATUS_NAME, renderInvoice } from './invoice.js';
 import { sync } from './sync.js';
 import { pushState, pushOn, pushOff, pushTest, isIOS } from './push.js';
-import { siteMissing, siteCatalog, catalogFile, siteDemand } from './site.js';
+import { siteMissing, siteCatalog, catalogFile, siteDemand, siteFunnel } from './site.js';
 import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing, POLICY_PARTS } from './shopopts.js';
 import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch } from './requests.js';
 import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, metalBought, recurringDue } from './money.js';
@@ -873,8 +873,12 @@ function demandBox() {
   const cold = D.filter(d => d.cold);
   let h = `<div class="stitle">سایت، ۳۰ روز</div>`;
   if (!tot.view && !tot.ask) return h + `<div class="group enter"><div class="cell col"><span class="sec">${say(`${D.length} محصول روی سایت است؛ هنوز بازدیدی ثبت نشده. هر بازدیدکننده روزی یک بار برای هر محصول شمرده می‌شود.`)}</span></div></div>`;
+  // Decision 37: where buyers stop. Each step says what share of the step before it went on.
+  const F = siteFunnel(D);
+  h += `<div class="group enter funnel">${F.map(x => `<div class="cell"><span class="c-main"><b>${x.name}</b>${x.pct != null ? `<small>${say(`${x.pct}٪ از مرحلهٔ قبل`)}</small>` : ''}</span><span class="sec">${say(String(x.n))}</span></div>`).join('')}</div>
+    <p class="foot">${say('دیدن ← افزودن به سبد ← شروع پرداخت ← خرید (فاکتور تسویه‌شده). جایی که درصد کم است، همان‌جا مشتری منصرف می‌شود.')}</p>`;
   h += `<div class="group enter">${D.slice(0, 6).map(d => `<button class="cell" data-edit="${esc(d.p.id)}"><span class="c-main"><b>${esc(d.p.title || d.p.sub || 'محصول')}</b>
-    <small>${say([`${d.view} بازدید`, d.save ? `${d.save} ذخیره` : '', d.ask ? `${d.ask} پرسش` : '', `${d.sold} فروش`].filter(Boolean).join('، '))}</small></span>${d.cold ? '<span class="st st-request">پربازدید، بی‌فروش</span>' : ''}</button>`).join('')}</div>
+    <small>${say([`${d.view} بازدید`, d.save ? `${d.save} ذخیره` : '', d.ask ? `${d.ask} پرسش` : '', d.cart ? `${d.cart} سبد` : '', `${d.sold} فروش`].filter(Boolean).join('، '))}</small></span>${d.cold ? '<span class="st st-request">پربازدید، بی‌فروش</span>' : ''}</button>`).join('')}</div>
     <p class="foot">${say(`جمع: ${tot.view} بازدید و ${tot.ask} پرسش. هر بازدیدکننده برای هر محصول روزی یک بار شمرده می‌شود؛ چیزی از خود او ثبت نمی‌شود. «پربازدید، بی‌فروش» یعنی دست‌کم ۱۰ بازدید و هیچ فروش در ۳۰ روز${cold.length ? `؛ ${cold.length} محصول این‌طور است — قیمت، عکس یا توضیحش را بررسی کنید` : ''}.`)}</p>`;
   return h;
 }
@@ -1338,7 +1342,7 @@ function siteOrdersBox() {
   const open = L.filter(q => orderOpen(q, S.receipts)), done = L.filter(q => !orderOpen(q, S.receipts)).slice(0, 5);
   const cell = q => { const st = orderStatus(q, S.receipts), todo = orderTodo(q, S.receipts);
     return `<button class="cell" data-soview="${esc(q.id)}"><span class="c-main"><b>${esc(q.name)}، ${say(plain(q.total))} تومان</b>
-      <small>${say(`سفارش ${q.code}، ${reqWhen(q)}`)}</small></span><span class="st st-${todo ? 'request' : st === 'delivered' ? 'paid' : 'done'}">${ORDER_STATUS[st]}</span></button>`; };
+      <small>${say(`سفارش ${q.code}، ${reqWhen(q)}`)}${q.gift ? '، هدیه' : ''}</small></span><span class="st st-${todo ? 'request' : st === 'delivered' ? 'paid' : 'done'}">${ORDER_STATUS[st]}</span></button>`; };
   let h = '';
   if (open.length) h += `<div class="stitle">سفارش‌های سایت</div><div class="group enter">${open.map(cell).join('')}</div>`;
   if (done.length) h += `<details class="explain more"><summary>سفارش‌های تمام‌شدهٔ سایت</summary><div class="group">${done.map(cell).join('')}</div></details>`;

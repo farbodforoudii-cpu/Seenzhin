@@ -475,3 +475,55 @@ legend { font-weight: 500; margin-bottom: 12px; padding: 0; }
 button.link { border: 0; background-color: transparent; font: inherit; color: inherit; padding: 0; cursor: pointer; }
 button.link.danger { color: #B0473A; }
 .cart-row .link.danger { font-size: .88rem; }
+
+/* ---------- decision 37: home page sections ---------- */
+.hero-art.photo { width: 100%; aspect-ratio: 4 / 5; max-height: 72svh; border-radius: var(--r); overflow: hidden; background: var(--well); display: block; }
+.hero-img { width: 100%; height: 100%; object-fit: cover; display: block; animation: fade 1s var(--ease) both; }
+@media (min-width: 760px) { .hero-art.photo { width: 100%; max-height: min(640px, 78svh); } }
+.feature { display: grid; gap: 24px; align-items: center; }
+.feature-media { aspect-ratio: 4 / 5; border-radius: var(--r); overflow: hidden; background: var(--well); }
+.feature-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.feature-text { display: grid; gap: 12px; justify-items: start; }
+.feature-text h2 { font-size: clamp(1.8rem, 1.2rem + 2.4vw, 2.8rem); font-weight: 300; }
+.feature-text p { color: var(--muted); max-width: 46ch; }
+.feature-text .lead { color: var(--ink); }
+.feature-text .btn { margin-top: 8px; }
+.feature .eyebrow { margin: 0; }
+@media (min-width: 760px) { .feature { grid-template-columns: 1fr 1fr; gap: 56px; } }
+.cats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+@media (min-width: 760px) { .cats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; } }
+.cat-card { display: grid; gap: 4px; text-decoration: none; color: inherit; }
+.cat-media { aspect-ratio: 1; border-radius: var(--r); overflow: hidden; background: var(--well); display: grid; place-items: center; margin-bottom: 8px; }
+.cat-media .mark { width: 40%; opacity: .5; }
+.cat-img { width: 100%; height: 100%; object-fit: cover; transition: transform .6s var(--ease); }
+@media (hover: hover) { .cat-card:hover .cat-img { transform: scale(1.03); } }
+.cat-card small { color: var(--muted); font-size: .85rem; }
+.process { list-style: none; padding: 0; margin: 0; display: grid; gap: 28px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 900px) { .process { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.process li { display: grid; gap: 6px; align-content: start; }
+.process-img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r); background: var(--well); margin-bottom: 6px; }
+.process span { color: var(--muted); font-size: .92rem; }
+.style { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 900px) { .style { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; } }
+.style figure { margin: 0; display: grid; gap: 8px; }
+.style-img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--r); background: var(--well); }
+.style figcaption { color: var(--muted); font-size: .9rem; }
+.experience { display: grid; gap: 24px; align-items: center; }
+@media (min-width: 760px) { .experience { grid-template-columns: 1fr 1.2fr; gap: 48px; } }
+.pack-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r); background: var(--well); }
+.promises { display: grid; gap: 0; margin: 0; }
+.promises div { padding: 14px 0; border-top: 1px solid var(--line); display: grid; gap: 2px; }
+.promises div:last-child { border-bottom: 1px solid var(--line); }
+.promises dt { font-weight: 500; }
+.promises dd { margin: 0; color: var(--muted); font-size: .92rem; }
+.closing .eyebrow { margin: 0; }
+.world h2 { margin-top: 20px; }
+.world-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
+.world-img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--r); background: var(--well); }
+.story-photos { margin: 24px 0 8px; }
+.coll-buy { margin-top: 40px; }
+.coll-head .eyebrow { margin: 0 0 6px; }
+/* decision 37: gift option in checkout */
+.gift { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+.check { display: inline-flex; align-items: center; gap: 10px; min-height: var(--tap); cursor: pointer; }
+.check input { width: 22px; height: 22px; accent-color: var(--ink); margin: 0; }

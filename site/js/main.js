@@ -6,10 +6,10 @@ import { MONTHS, accountError, checkAccount, cleanPhone, birthOf, birthParts, fo
 import {
   normalize, catalogOk, pageFile, filterItems, categoriesOf, related, specs, orderMessage, customRequest, productRequest, ASK_TYPES, extrasOf, prepText, choiceOf, mixable, mixTotal, mixMessage, waLink, igLink, tgLink,
   parseRoute, shopHash, shortPrice, toman, esc, faDigits, fmt, fmtDec, iso, AVAIL, catName,
-  CUSTOM_KINDS, CUSTOM_METALS, CUSTOM_BUDGETS,
+  CUSTOM_KINDS, CUSTOM_METALS, CUSTOM_STONES, CUSTOM_BUDGETS,
 } from './catalog.js';
 
-const S = { items: [], site: {}, loaded: false, failed: false, saved: new Set(), form: {}, preview: '', ask: {}, acct: { tab: 'login', f: {}, errors: {} }, choice: {}, collections: [], prep: { min: 10, max: 14 }, mix: { slot: 'a' }, cart: [], terms: { open: false }, orders: null, co: { f: {}, errors: {} }, rc: {} };
+const S = { items: [], site: {}, loaded: false, failed: false, saved: new Set(), form: {}, preview: '', ask: {}, acct: { tab: 'login', f: {}, errors: {} }, choice: {}, collections: [], prep: { min: 10, max: 14 }, policy: {}, mix: { slot: 'a' }, cart: [], terms: { open: false }, orders: null, co: { f: {}, errors: {} }, rc: {} };
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $('#app');
 
@@ -30,7 +30,7 @@ function signal(type, id) {
   const q = store.get('signals', []);
   q.push({ type, id, at: Date.now() });
   store.set('signals', q.slice(-200));
-  if (!['view', 'save', 'ask'].includes(type) || S.preview) return;
+  if (!['view', 'save', 'ask', 'cart', 'checkout'].includes(type) || S.preview) return;
   const day = new Date().toISOString().slice(0, 10), sent = store.get('sent', {});
   const seen = sent.day === day ? sent : { day, k: [] }, key = `${type}:${id}`;
   if (seen.k.includes(key)) return;
@@ -69,8 +69,8 @@ async function loadLive() {
   const l = await fetchLive(S.site.live);
   if (!l || S.preview) return;
   const m = mergeLive(S.items, l.items);
-  const ex = JSON.stringify([S.collections, S.prep]) !== JSON.stringify([l.collections, l.prep]);
-  if (m.items.length || !S.items.length) { S.items = m.items; S.collections = l.collections; S.prep = l.prep; }
+  const ex = JSON.stringify([S.collections, S.prep, S.policy]) !== JSON.stringify([l.collections, l.prep, l.policy]);
+  if (m.items.length || !S.items.length) { S.items = m.items; S.collections = l.collections; S.prep = l.prep; S.policy = l.policy; }
   if (m.changed || ex) { const y = scrollY; render(); scrollTo(0, y); }
 }
 
@@ -115,29 +115,73 @@ const crumbs = list => `<nav class="crumbs" aria-label="مسیر">${list.map(([t
 const LOGO = `<img class="brandmark" src="img/logo-sun.png" alt="" width="809" height="593">`;
 const mark = (cls = '') => `<img class="mark ${cls}" src="img/logo-sun.png" alt="" aria-hidden="true">`;
 
+// Decision 37: the home page in GPT's order. A part whose brand photos have not arrived yet (site.json → brand) stays hidden;
+// until the campaign photo comes, the hero shows the best piece's photo.
+const B = () => S.site.brand || {};
+const img = (src, alt = '', cls = '') => src ? `<img class="${cls}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async">` : '';
+const ROLE_RANK = { signature: 0, statement: 1, entry: 2, '': 3 };
+const featured = items => [...items].sort((a, b) => ROLE_RANK[a.role || ''] - ROLE_RANK[b.role || ''] || (b.availability === 'available') - (a.availability === 'available') || a.order - b.order);
+const ashnaOf = () => { const n = (B().ashna || {}).name || 'آشنا'; return S.collections.find(c => c.status !== 'soon' && c.name.trim() === n) || null; };
+const JEWEL = ['انگشتر', 'گوشواره', 'گردنبند', 'دستبند', 'گل‌سینه', 'اکسسوری', 'جواهرات'];
+// «با این ست کنید»: another kind of jewel first (a ring next to earrings), same collection before others, ready before made.
+function styleWith(items, p, n = 4) {
+  const score = o => (o.type !== p.type ? 2 : 0) + (p.collection && o.collection === p.collection ? 1.5 : 0) + (JEWEL.includes(o.category) ? 1 : 0) + (o.availability === 'available' ? 0.5 : 0);
+  return items.filter(o => o.id !== p.id).sort((a, b) => score(b) - score(a) || a.order - b.order).slice(0, n);
+}
+const POLICY_NAMES = { packaging: 'بسته‌بندی', shipping: 'ارسال', exchange: 'تعویض و بازگشت', services: 'خدمات پس از خرید' };
+const firstLine = s => { const m = String(s).match(/^[^.؛!؟]*[.؛!؟]?/); return (m ? m[0] : String(s)).trim(); };
+
 function home() {
-  const cats = categoriesOf(S.items);
-  const works = filterItems(S.items, {}).sort((a, b) => (b.availability === 'available') - (a.availability === 'available')).slice(0, 8);
-  return `<section class="hero">
+  const b = B(), cats = categoriesOf(S.items), top = featured(S.items), best = top.find(p => p.photos.length);
+  const works = top.slice(0, 8);
+  const art = b.hero ? `<div class="hero-art photo">${img(b.hero, b.heroAlt || 'سین‌ژین روی مدل', 'hero-img')}</div>`
+    : best ? `<a class="hero-art photo" href="#/p/${encodeURIComponent(best.id)}" aria-label="${esc(best.title)}">${photo(best, 0, 'hero-img')}</a>`
+    : `<div class="hero-art" aria-hidden="true">${LOGO}</div>`;
+  let h = `<section class="hero">
       <div class="hero-text">
         <p class="eyebrow" lang="en" dir="ltr">${esc(S.site.tagline || 'Handcrafted for self & space')}</p>
         <h1 lang="en" dir="ltr">Objects of personal expression.</h1>
         <p class="lead">قطعاتی دست‌ساز، برای سلیقه‌ای که از آنِ خودتان است.</p>
         <div class="actions"><a class="btn primary" href="#/shop">مشاهده و خرید محصولات</a><a class="link" href="#/custom">سفارش اختصاصی</a></div>
       </div>
-      <div class="hero-art" aria-hidden="true">${LOGO}</div>
+      ${art}
     </section>
     <section class="section">
-      <div class="section-head"><h2 class="section-title">محصولات منتخب</h2>
-        ${cats.length > 1 ? `<nav class="catlinks" aria-label="دسته‌ها">${cats.map(c => `<a href="${shopHash({ cat: c.slug })}">${esc(c.name)}</a>`).join('')}</nav>` : ''}</div>
+      <div class="section-head"><h2 class="section-title">محصولات منتخب</h2><a class="link" href="#/shop">همهٔ محصولات</a></div>
       ${works.length ? grid(works) : empty('هنوز قطعه‌ای روی سایت نیست.')}
-      ${S.items.length > works.length ? `<p class="more-link"><a class="btn" href="#/shop">همهٔ قطعه‌ها</a></p>` : ''}
-    </section>
-    <section class="section closing">
-      <h2>طرحی در ذهن دارید؟</h2>
-      <p>سین‌ژین آن را با نقره، طلا یا برنز برایتان می‌سازد.</p>
+    </section>`;
+  // The signature collection: its story, a photo and the way in.
+  const ash = ashnaOf(), A = b.ashna || {};
+  if (ash) {
+    const pic = (A.photos || [])[0], first = S.items.find(p => p.collection === ash.id && p.photos.length);
+    h += `<section class="section feature">
+      <div class="feature-media">${pic ? img(pic, `کالکشن ${ash.name}`, 'feature-img') : first ? photo(first, 0, 'feature-img') : ''}</div>
+      <div class="feature-text"><p class="eyebrow" lang="en" dir="ltr">Signature collection</p><h2>کالکشن ${esc(ash.name)}</h2>
+        <p class="lead">${esc(A.lead || ash.desc || '')}</p>${A.text ? `<p>${esc(A.text)}</p>` : ''}
+        <a class="btn" href="#/collection/${encodeURIComponent(ash.id)}">دیدن کالکشن ${esc(ash.name)}</a></div>
+    </section>`;
+  }
+  // Categories with a photo each, so choosing is easy.
+  if (cats.length > 1) h += `<section class="section"><h2 class="section-title">دسته‌ها</h2><div class="cats">${cats.map(c => {
+      const p = top.find(x => x.category === c.name && x.photos.length);
+      return `<a class="cat-card" href="${shopHash({ cat: c.slug })}"><span class="cat-media">${p ? photo(p, 0, 'cat-img', true) : mark()}</span><b>${esc(c.name)}</b><small>${faDigits(c.count)} قطعه</small></a>`; }).join('')}</div></section>`;
+  // How it is made (photos from the workshop), then the pieces in real life.
+  const proc = (b.process || []).filter(x => x && x.photo);
+  if (proc.length) h += `<section class="section"><h2 class="section-title">از تور تا نقره</h2><ol class="process">${proc.map(x => `<li>${img(x.photo, x.title || '', 'process-img')}<b>${esc(x.title || '')}</b>${x.text ? `<span>${esc(x.text)}</span>` : ''}</li>`).join('')}</ol></section>`;
+  const style = (b.style || []).filter(x => x && x.photo);
+  if (style.length) h += `<section class="section"><h2 class="section-title">در زندگی واقعی</h2><div class="style">${style.map(x => `<figure>${img(x.photo, x.caption || '', 'style-img')}${x.caption ? `<figcaption>${esc(x.caption)}</figcaption>` : ''}</figure>`).join('')}</div></section>`;
+  h += `<section class="section closing">
+      <p class="eyebrow" lang="en" dir="ltr">Made for You</p>
+      <h2>ساخته‌شده برای شما</h2>
+      <p>نوع قطعه، سایز، سنگ و جزئیات را خودتان انتخاب کنید؛ سین‌ژین آن را با نقره، طلا یا برنز برایتان می‌سازد.</p>
       <a class="btn" href="#/custom">سفارش اختصاصی</a>
     </section>`;
+  // The buying experience: only what Servin switched on in the app, plus the packaging photo.
+  const pol = Object.keys(POLICY_NAMES).filter(k => S.policy[k]);
+  if (pol.length || b.packaging) h += `<section class="section experience">${b.packaging ? img(b.packaging, 'بسته‌بندی سین‌ژین', 'pack-img') : ''}
+      <div><h2 class="section-title">خرید، بسته‌بندی و خدمات</h2>
+      <dl class="promises">${pol.map(k => `<div><dt>${POLICY_NAMES[k]}</dt><dd>${esc(firstLine(S.policy[k]))}</dd></div>`).join('')}</dl></div></section>`;
+  return h;
 }
 
 function shop(q) {
@@ -169,7 +213,7 @@ function product(id) {
   const ch = choiceOf(p, S.choice[p.id]);
   const msg = orderMessage(p, pageUrl(p.id), ch);
   const saved = S.saved.has(p.id);
-  const rel = related(S.items, p);
+  const rel = JEWEL.includes(p.category) ? styleWith(S.items, p) : related(S.items, p);
   const meta = [p.type || p.category, p.material === 'نقره' ? 'نقرهٔ ۹۲۵' : p.material, p.weight ? `${iso(fmtDec(p.weight))} گرم` : ''].filter(Boolean).join('، ');
   const wa = waLink(S.site.whatsapp, msg);
   // One main action, named for what it does; on phones it sits in a bar with the price (always in reach).
@@ -201,15 +245,18 @@ function product(id) {
           <button class="btn ghost" data-share>${icon('share')}<span>اشتراک</span></button>
         </div>
         ${askBox(p)}
-        <details class="more"><summary><span>جزئیات، ارسال و نگهداری</span></summary>
+        <details class="more" open><summary><span>مشخصات</span></summary>
           <dl class="specs">${specs(p).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-          <p>قیمت با نرخ روز ${p.material ? esc(p.material) : 'فلز'} تنظیم می‌شود و هنگام سفارش تأیید می‌شود. هزینهٔ ارسال جداست.</p>
-          <p>${esc(S.site.shipping || 'ارسال به سراسر ایران. زمان و هزینهٔ ارسال در پیام اعلام می‌شود.')}</p>
+          <p class="muted">قیمت به تومان و برای امروز است؛ هزینهٔ ارسال جداست.</p></details>
+        <details class="more"><summary><span>ارسال، تعویض و خدمات</span></summary>
+          ${['shipping', 'exchange', 'services', 'packaging'].some(k => S.policy[k])
+            ? `<dl class="promises">${['shipping', 'exchange', 'services', 'packaging'].filter(k => S.policy[k]).map(k => `<div><dt>${POLICY_NAMES[k]}</dt><dd>${esc(S.policy[k])}</dd></div>`).join('')}</dl>`
+            : `<p>${esc(S.site.shipping || 'ارسال به سراسر ایران. زمان و هزینهٔ ارسال در پیام اعلام می‌شود.')}</p>`}
           <p><a class="link" href="#/care">راهنمای نگهداری</a></p></details>
       </div>
     </div>
     ${main ? `<div class="buybar" role="region" aria-label="سفارش"><span class="price">${ch.price ? shortPrice(ch.price) : 'تماس بگیرید'}</span>${main}</div>` : ''}
-    ${rel.length ? `<section class="section"><h2 class="section-title">قطعه‌های دیگر</h2>${grid(rel)}</section>` : ''}`;
+    ${rel.length ? `<section class="section"><h2 class="section-title">${JEWEL.includes(p.category) ? 'با این ست کنید' : 'قطعه‌های دیگر'}</h2>${grid(rel)}</section>` : ''}`;
 }
 
 // ---------- buying options, collections, Mix & Match (decision 33) ----------
@@ -241,9 +288,15 @@ function collections() {
 function collection(id) {
   const c = collOf(id); if (!c) return notfound('این کالکشن پیدا نشد.');
   const list = S.items.filter(x => x.collection === c.id), mixN = mixable(S.items, c.id).length;
+  // Decision 37: the signature collection tells how it is made (lace turned to silver) before the pieces.
+  const A = B().ashna || {}, story = c.name.trim() === (A.name || 'آشنا'), proc = (B().process || []).filter(x => x && x.photo), pics = (A.photos || []).filter(Boolean);
   return `${crumbs([['خانه', '#/'], ['کالکشن‌ها', '#/collections'], [c.name]])}
-    <header class="coll-head"><h1>${esc(c.name)}</h1>${c.desc ? `<p class="lead">${esc(c.desc)}</p>` : ''}
+    <header class="coll-head">${story ? `<p class="eyebrow" lang="en" dir="ltr">Signature collection</p>` : ''}<h1>${story ? `کالکشن ${esc(c.name)}` : esc(c.name)}</h1>
+      ${story && A.lead ? `<p class="lead">${esc(A.lead)}</p>${A.text ? `<p class="muted">${esc(A.text)}</p>` : ''}` : c.desc ? `<p class="lead">${esc(c.desc)}</p>` : ''}
       ${mixN >= 2 ? `<a class="btn" href="#/mix?c=${encodeURIComponent(c.id)}">جفت خودت را بساز</a>` : ''}</header>
+    ${story && pics.length ? `<div class="style story-photos">${pics.map(src => `<figure>${img(src, `کالکشن ${c.name}`, 'style-img')}</figure>`).join('')}</div>` : ''}
+    ${story && proc.length ? `<section class="section"><h2 class="section-title">از تور تا نقره</h2><ol class="process">${proc.map(x => `<li>${img(x.photo, x.title || '', 'process-img')}<b>${esc(x.title || '')}</b>${x.text ? `<span>${esc(x.text)}</span>` : ''}</li>`).join('')}</ol></section>` : ''}
+    ${story && list.length ? `<h2 class="section-title coll-buy">قطعه‌های کالکشن</h2>` : ''}
     ${c.status === 'soon' && !list.length ? empty('این کالکشن به‌زودی منتشر می‌شود.', `<a class="btn" href="#/shop">دیدن قطعه‌های موجود</a>`) : list.length ? grid(list) : empty('هنوز قطعه‌ای در این کالکشن نیست.')}`;
 }
 // Two different single earrings, one for each ear; the price is the two singles together.
@@ -300,8 +353,9 @@ function custom() {
   const err = k => e[k] ? `<p class="err" id="err-${k}">${esc(e[k])}</p>` : '';
   const result = S.form._message;
   return `${crumbs([['خانه', '#/'], ['سفارش اختصاصی']])}
-    <h1>سفارش اختصاصی</h1>
-    <p class="lead">طرح را بگویید؛ سین‌ژین قیمت برآوردی و زمان ساخت را اعلام می‌کند.</p>
+    <p class="eyebrow" lang="en" dir="ltr">Made for You</p>
+    <h1>ساخته‌شده برای شما</h1>
+    <p class="lead">نوع قطعه، سایز، سنگ و جزئیات دلخواه و حدود بودجه را بگویید؛ سین‌ژین قیمت برآوردی و زمان ساخت را اعلام می‌کند.</p>
     <ol class="steps">
       <li><b>طرح و برآورد</b><span>دربارهٔ طرح، فلز و اندازه گفتگو می‌کنیم و قیمت برآوردی را می‌گوییم.</span></li>
       <li><b>بیعانه</b><span>با پرداخت بیعانه، قیمت فلز همان روز ثابت می‌شود.</span></li>
@@ -312,6 +366,8 @@ function custom() {
     <form class="form" data-custom novalidate>
       <fieldset><legend>چه چیزی بسازیم؟</legend>${radios('kind', CUSTOM_KINDS)}${err('kind')}</fieldset>
       <fieldset><legend>فلز</legend>${radios('metal', CUSTOM_METALS)}</fieldset>
+      <fieldset><legend>سنگ</legend>${radios('stone', CUSTOM_STONES)}</fieldset>
+      <label class="field"><span>سایز (اختیاری)</span><input name="size" value="${esc(f.size || '')}" placeholder="مثلاً انگشتر ۵۴، یا طول گردنبند ۴۵ سانتی‌متر"></label>
       <fieldset><legend>بودجهٔ تقریبی</legend>${radios('budget', CUSTOM_BUDGETS)}</fieldset>
       <label class="field"><span>طرحی که در ذهن دارید</span><textarea name="idea" rows="4" placeholder="مثلاً: گوشوارهٔ نقره با نقش انار، اندازهٔ متوسط" ${e.idea ? 'aria-invalid="true" aria-describedby="err-idea"' : ''}>${esc(f.idea || '')}</textarea>${err('idea')}</label>
       <label class="field"><span>تا چه زمانی لازم دارید؟ (اختیاری)</span><input name="when" value="${esc(f.when || '')}" placeholder="مثلاً: تا اواخر بهمن"></label>
@@ -472,6 +528,7 @@ function checkout() {
   const lines = cartLines(S.cart, S.items), ok = lines.filter(l => !l.gone);
   if (!ok.length) return `${head}${empty('سبد خالی است.', `<a class="btn" href="#/shop">مشاهدهٔ فروشگاه</a>`)}`;
   if (!S.terms.open) return `${head}${empty('خرید در سایت فعلاً بسته است.', `<a class="btn" href="#/cart">برگشت به سبد</a>`)}`;
+  for (const l of ok) signal('checkout', l.p.id);   // decision 37: started paying (once a day per visitor and piece)
   const a = S.acct;
   if (a.token && !a.me) return `${head}<div class="loading" aria-busy="true">${mark()}</div>`;
   if (!a.me) return `${head}<div class="empty">${mark()}<h1>اول وارد شوید</h1><p>برای ثبت سفارش و دیدن وضعیت آن، وارد حساب شوید یا در یک دقیقه حساب بسازید. سبد شما می‌ماند.</p>
@@ -494,7 +551,10 @@ function checkout() {
         <label class="field"><span>کد پستی</span><input name="postal" inputmode="numeric" autocomplete="postal-code" dir="ltr" value="${esc(f.postal || '')}" placeholder="۱۰ رقم" ${inv('postal')}>${err('postal')}</label>
       </div>
       <label class="field"><span>نشانی کامل</span><textarea name="address" rows="2" autocomplete="street-address" placeholder="خیابان، کوچه، پلاک، واحد" ${inv('address')}>${esc(f.address || '')}</textarea>${err('address')}</label>
-      <label class="field"><span>توضیح برای سین‌ژین <span class="muted">(اختیاری)</span></span><textarea name="note" rows="2" placeholder="مثلاً: برای هدیه است" ${inv('note')}>${esc(f.note || '')}</textarea>${err('note')}</label>
+      <fieldset class="gift"><label class="check"><input type="checkbox" name="gift" value="1" ${f.gift ? 'checked' : ''} data-gift><span>این سفارش هدیه است</span></label>
+        ${f.gift ? `<label class="field"><span>یادداشت روی کارت هدیه <span class="muted">(اختیاری)</span></span><textarea name="giftNote" rows="2" maxlength="200" placeholder="چند کلمه برای کسی که هدیه را باز می‌کند">${esc(f.giftNote || '')}</textarea></label>
+        <p class="muted">قیمت روی بسته نوشته نمی‌شود.</p>` : ''}</fieldset>
+      <label class="field"><span>توضیح برای سین‌ژین <span class="muted">(اختیاری)</span></span><textarea name="note" rows="2" placeholder="مثلاً: زمان مناسب تحویل" ${inv('note')}>${esc(f.note || '')}</textarea>${err('note')}</label>
       <div class="sum" aria-live="polite">${ok.map(l => `<div><span>${esc(l.p.title)}${l.ch.label ? `<small>${esc(l.ch.label)}</small>` : ''}${l.qty > 1 ? ` × ${faDigits(l.qty)}` : ''}</span><b>${toman(l.line)}</b></div>`).join('')}
         <div><span>ارسال${f.region ? '، ' + REGIONS[f.region] : ''}</span><b>${t.shipping == null ? 'با انتخاب شهر' : t.shipping ? toman(t.shipping) : 'رایگان'}</b></div>
         <div class="total"><span>جمع پرداخت</span><b>${toman(t.total)}</b></div>
@@ -613,10 +673,18 @@ async function receiptSubmit(form) {
 function focusFirst(sel) { const el = $(`${sel} [aria-invalid="true"], ${sel} .err, ${sel}`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (el.focus && el.matches('input,textarea')) el.focus({ preventScroll: true }); } }
 
 function textPage(title, body) { return `${crumbs([['خانه', '#/'], [title]])}<article class="prose"><h1>${title}</h1>${body}</article>`; }
-const about = () => textPage('دنیای سین‌ژین', `<p class="lead">${esc(S.site.motto || 'seen for vision, zhin for life')}</p>
-  <p>هر قطعهٔ سین‌ژین با دست شکل می‌گیرد. از همین رو، هیچ دو قطعه‌ای کاملاً شبیه به هم نیستند؛ تفاوت‌های ظریف، بخشی از شخصیت طبیعی هر قطعه‌اند.</p>
-  <p>هر طرح در سین‌ژین طراحی می‌شود و پرداخت، لحیم و مونتاژ آن با دست انجام می‌شود. از هر طرح ممکن است چند قطعه ساخته شود و هر کدام شخصیت خودش را دارد.</p>
-  <p><a class="btn" href="#/custom">سفارش اختصاصی</a></p>`);
+// Decision 37: «دنیای سین‌ژین» answers three questions; workshop photos (site.json → brand.about) when they arrive.
+const about = () => { const ph = (B().about || []).filter(Boolean);
+  return `${crumbs([['خانه', '#/'], ['دنیای سین‌ژین']])}<article class="prose world"><p class="eyebrow" lang="en" dir="ltr">The world of SeenZhin</p><h1>دنیای سین‌ژین</h1>
+  <p class="lead">${esc(S.site.motto || 'seen for vision, zhin for life')}</p>
+  <h2>سین‌ژین چرا به وجود آمد؟</h2>
+  <p>برای کسی که سلیقهٔ خودش را دارد: نمی‌خواهد شبیه ترندهای زودگذر لباس بپوشد و زیورآلات تکراری بازار راضی‌اش نمی‌کند. سین‌ژین قطعه‌هایی می‌سازد که شخصیت دارند، بی‌آنکه نمایشی باشند؛ برای قرار دوستانه، محیط کار، مهمانی شبانه یا کنار یک لباس ساده.</p>
+  <h2>چرا با بقیه فرق دارد؟</h2>
+  <p>هر قطعهٔ سین‌ژین با دست شکل می‌گیرد. از همین رو، هیچ دو قطعه‌ای کاملاً شبیه به هم نیستند؛ تفاوت‌های ظریف، بخشی از شخصیت طبیعی هر قطعه‌اند. در کالکشن آشنا، بافت تورهای آشنا به نقره تبدیل می‌شود و جزئیاتش در فلز می‌ماند.</p>
+  <h2>چرا می‌شود به آن اعتماد کرد؟</h2>
+  <p>هر طرح در سین‌ژین طراحی می‌شود و پرداخت، لحیم و مونتاژ آن با دست انجام می‌شود. عیار و وزن هر قطعه روی سایت نوشته شده و هر قطعه با شناسنامه و راهنمای نگهداری به دستتان می‌رسد. سازنده همیشه در دسترس است.</p>
+  ${ph.length ? `<div class="world-photos">${ph.map(src => img(src, 'کارگاه سین‌ژین', 'world-img')).join('')}</div>` : ''}
+  <div class="actions"><a class="btn primary" href="#/shop">مشاهده و خرید محصولات</a><a class="btn" href="#/custom">سفارش اختصاصی</a></div></article>`; };
 const care = () => textPage('راهنمای نگهداری', `<ul class="list">
   <li>${esc(S.site.care || 'دور از رطوبت و عطر نگه دارید.')}</li>
   <li>پس از استفاده، با پارچهٔ نرم و خشک پاک کنید و در کیسه یا جعبهٔ دربسته بگذارید.</li>
@@ -679,6 +747,7 @@ function render() {
   bindGallery();
   rollPrices();
   closeMenu();
+  if (S.focusSearch && r.page === 'shop') { S.focusSearch = false; const q = $('[data-shopform] input[name=q]'); if (q) { q.scrollIntoView({ block: 'center' }); q.focus(); } }
 }
 
 // Product structured data for search engines (schema.org Product).
@@ -748,15 +817,17 @@ function closeMenu() { document.body.classList.remove('menu-open'); $('#menuBtn'
 // ---------- events ----------
 document.addEventListener('click', async e => {
   const t = e.target.closest('button, a'); if (!t) return;
+  // Header search (decision 37): straight to the shop with the search field ready.
+  if ('search' in t.dataset) { e.preventDefault(); S.focusSearch = true; if (route().page === 'shop') render(); else location.hash = '#/shop'; return; }
   if (t.id === 'menuBtn') { const open = !document.body.classList.contains('menu-open'); document.body.classList.toggle('menu-open', open); t.setAttribute('aria-expanded', String(open)); return; }
   if ('needsize' in t.dataset) { const id = route().id; S.choice[id] = { ...(S.choice[id] || {}), tried: true }; render(); const z = $('#sizes'); if (z) z.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
   if (t.dataset.addcart) {
     const p = S.items.find(x => x.id === t.dataset.addcart); if (!p) return;
     const c = choiceOf(p, S.choice[p.id]); if (c.needSize) { location.hash = '#/p/' + encodeURIComponent(p.id); return; }
-    S.cart = cartAdd(S.cart, { id: p.id, kind: c.kind, size: c.size }); saveCart(); signal('ask', p.id);
+    S.cart = cartAdd(S.cart, { id: p.id, kind: c.kind, size: c.size }); saveCart(); signal('cart', p.id);
     toast('به سبد اضافه شد'); render(); bumpCart(); return;
   }
-  if (t.dataset.addmix) { for (const id of t.dataset.addmix.split('|')) S.cart = cartAdd(S.cart, { id, kind: 'single' }); saveCart(); toast('هر دو لنگه به سبد اضافه شد'); location.hash = '#/cart'; return; }
+  if (t.dataset.addmix) { for (const id of t.dataset.addmix.split('|')) { S.cart = cartAdd(S.cart, { id, kind: 'single' }); signal('cart', id); } saveCart(); toast('هر دو لنگه به سبد اضافه شد'); location.hash = '#/cart'; return; }
   if (t.dataset.cqty) { const l = cartLines(S.cart, S.items).find(x => x.key === t.dataset.cqty); if (l) { S.cart = cartSet(S.cart, l.key, l.qty + +t.dataset.d); saveCart(); render(); } return; }
   if (t.dataset.cdel) { S.cart = cartRemove(S.cart, t.dataset.cdel); saveCart(); toast('از سبد برداشته شد'); render(); return; }
   if (t.dataset.goacct) { S.acct.tab = t.dataset.goacct; S.acct.back = t.dataset.back || (route().page === 'checkout' ? '#/checkout' : ''); return; }
@@ -869,6 +940,10 @@ document.addEventListener('change', async e => {
     try { rc.image = await shrinkImage(file); } catch { rc.image = null; }
     rc.errors = { ...(rc.errors || {}) }; if (rc.image) delete rc.errors.image; else rc.errors.image = 'این عکس خوانده نشد؛ عکس دیگری انتخاب کنید.';
     render(); return;
+  }
+  if (e.target.matches && e.target.matches('[data-gift]')) {   // decision 37: the note appears with the gift box
+    S.co.f = Object.fromEntries(new FormData(e.target.form)); const y = scrollY; render(); scrollTo(0, y);
+    if (S.co.f.gift) { const n = $('[name="giftNote"]'); if (n) n.focus({ preventScroll: true }); } return;
   }
   if (e.target.matches && e.target.matches('[data-checkout] [name="region"]')) {
     const form = e.target.form, d = Object.fromEntries(new FormData(form));

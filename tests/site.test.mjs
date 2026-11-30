@@ -28,5 +28,10 @@ console.log('site ok');
     { day: '2026-09-01', counts: { b: { view: 99 } } }];   // too old: not counted
   const D = siteDemand(P, S, [{ productId: 'b', at: now.getTime() - 864e5, qty: 1 }], now);
   assert.deepEqual(D.map(d => [d.p.id, d.view, d.save, d.ask, d.sold, d.cold]), [['a', 12, 2, 1, 0, true], ['b', 2, 0, 0, 1, false]]);
+  // Decision 37: the buying funnel; each step's share of the one before.
+  const { siteFunnel } = await import('../js/site.js');
+  const D2 = siteDemand(P, [{ day: '2026-11-29', counts: { a: { view: 20, cart: 5, checkout: 2 }, b: { view: 0 } } }], [{ productId: 'a', at: now.getTime(), qty: 1 }], now);
+  assert.deepEqual(siteFunnel(D2).map(x => [x.k, x.n, x.pct]), [['view', 20, null], ['cart', 5, 25], ['checkout', 2, 40], ['sold', 1, 50]]);
+  assert.deepEqual(siteFunnel([]).map(x => x.pct), [null, null, null, null]);
   console.log('demand ok');
 }

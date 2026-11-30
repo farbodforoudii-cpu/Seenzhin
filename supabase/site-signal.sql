@@ -1,6 +1,7 @@
 -- Website → app: demand signals (decision 28). One daily record of counts per product, kind «signal», in the Seen Zhin
 -- account, so the app sees it through its normal sync. Only +1 to a known kind for a product that is on the site;
--- nothing about the visitor is stored (no IP, no cookie, no id).
+-- nothing about the visitor is stored (no IP, no cookie, no id). Decision 37 adds «cart» (added to the cart) and
+-- «checkout» (started paying), so the app can show the buying funnel: viewed → cart → checkout → sold.
 create or replace function public.seenzhin_site_signal(p_kind text, p_product text)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare
@@ -9,7 +10,7 @@ declare
   iso text := to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   cur int;
 begin
-  if p_kind not in ('view', 'save', 'ask') then raise exception 'bad kind'; end if;
+  if p_kind not in ('view', 'save', 'ask', 'cart', 'checkout') then raise exception 'bad kind'; end if;
   if p_product is null or p_product !~ '^[A-Za-z0-9_-]{1,64}$' then raise exception 'bad product'; end if;
   if not exists (select 1 from public.eco_items where space_id = sp and app = 'seenzhin' and kind = 'product'
       and data->>'key' = p_product and coalesce(data->>'deleted', 'false') <> 'true'

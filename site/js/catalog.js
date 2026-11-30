@@ -64,6 +64,16 @@ export function catalogOk(raw) {
 const okSrc = u => typeof u === 'string' && /^(https?:|data:image\/|\.?\/?[\w-])/.test(u) && !/^javascript:/i.test(u);
 const photoSrc = ph => typeof ph === 'string' ? ph : (ph && typeof ph === 'object' ? (ph.url || ph.data || '') : '');
 
+// Catalogs saved before decision 37 (jewelry as one category, «سنجاق») read the same as new ones.
+const OLD_SPACE = ['تابلوی نقره', 'تندیس و مجسمه', 'دست‌سازها'];
+function kindOf(category, type) {
+  if (type === 'سنجاق') type = 'گل‌سینه';
+  if (category === 'سنجاق') category = 'گل‌سینه';
+  if (category === 'جواهرات' && type) return { category: type, type };
+  if (OLD_SPACE.includes(category)) return { category: 'برای فضا', type: category };
+  return { category, type };
+}
+
 // Accepts the raw JSON the app publishes and returns a clean list. Anything malformed is dropped, never shown half.
 export function normalize(raw) {
   const items = !catalogOk(raw) ? [] : Array.isArray(raw) ? raw : raw.items;
@@ -73,8 +83,7 @@ export function normalize(raw) {
       id: String(p.id),
       title: String(p.title).trim(),
       desc: String(p.desc || '').trim(),
-      category: String(p.category || '').trim(),
-      type: String(p.type || '').trim(),
+      ...kindOf(String(p.category || '').trim(), String(p.type || '').trim()),
       material: String(p.material || '').trim(),
       weight: Number(p.weight) > 0 ? Number(p.weight) : null,
       price: Number(p.price) > 0 ? Math.round(Number(p.price)) : null,
@@ -155,7 +164,8 @@ export function categoriesOf(items) {
 
 // Up to n others: same category first, available before made to order.
 export function related(items, p, n = 4) {
-  const score = o => (o.category === p.category ? 2 : 0) + (o.type === p.type ? 1 : 0) + (o.availability === 'available' ? 0.5 : 0);
+  const fam = x => x.category === 'برای فضا';   // jewelry with jewelry, objects with objects (decision 37)
+  const score = o => (o.category === p.category ? 2 : 0) + (fam(o) === fam(p) ? 1 : 0) + (o.type === p.type ? 1 : 0) + (o.availability === 'available' ? 0.5 : 0);
   return items.filter(o => o.id !== p.id).sort((a, b) => score(b) - score(a) || a.order - b.order).slice(0, n);
 }
 
@@ -186,6 +196,7 @@ export function orderMessage(p, url, ch = null) {
 // Custom order form. Returns { ok, errors: {field: text}, message }.
 export const CUSTOM_KINDS = ['جواهر', 'تابلوی نقره', 'تندیس یا مجسمه', 'شیء دست‌ساز'];
 export const CUSTOM_METALS = ['نقره', 'طلا', 'برنز', 'هنوز نمی‌دانم'];
+export const CUSTOM_STONES = ['بدون سنگ', 'با سنگ', 'پیشنهاد شما'];
 export const CUSTOM_BUDGETS = ['تا ۲۰ میلیون', '۲۰ تا ۵۰ میلیون', '۵۰ تا ۱۵۰ میلیون', 'بیش از ۱۵۰ میلیون', 'نیاز به راهنمایی دارم'];
 export function customRequest(f) {
   const errors = {};
@@ -200,13 +211,15 @@ export function customRequest(f) {
   const request = ok ? {
     kind: 'request', v: 1, id: f.id || newId(), type: 'custom', productId: f.productId || null,
     name: String(f.name).trim(), phone, insta: String(f.insta || '').trim().replace(/^@/, ''),
-    message: [`نوع: ${f.kind}`, f.metal && `فلز: ${f.metal}`, f.when && `زمان: ${String(f.when).trim()}`, `طرح: ${String(f.idea).trim()}`].filter(Boolean).join('\n'),
+    message: [`نوع: ${f.kind}`, f.metal && `فلز: ${f.metal}`, f.stone && `سنگ: ${f.stone}`, f.size && `سایز: ${String(f.size).trim().slice(0, 60)}`, f.when && `زمان: ${String(f.when).trim()}`, `طرح: ${String(f.idea).trim()}`].filter(Boolean).join('\n'),
     budget: f.budget || '', createdAt: (f.now || new Date()).toISOString(),
   } : null;
   const message = ok ? [
     'سلام، درخواست سفارش اختصاصی دارم.',
     `نوع: ${f.kind}`,
     f.metal ? `فلز: ${f.metal}` : '',
+    f.stone ? `سنگ: ${f.stone}` : '',
+    f.size ? `سایز: ${String(f.size).trim().slice(0, 60)}` : '',
     f.budget ? `بودجه: ${f.budget}` : '',
     f.when ? `زمان: ${String(f.when).trim()}` : '',
     `طرح: ${String(f.idea).trim()}`,

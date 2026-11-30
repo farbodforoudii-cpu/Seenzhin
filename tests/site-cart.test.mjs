@@ -36,6 +36,10 @@ assert.deepEqual(checkAddress(f), {});
 const pl = orderPayload(L, f);
 assert.equal(pl.address.postal, '8134567890'); assert.equal(pl.address.phone, '09121234567');
 assert.deepEqual(pl.items, [{ id: 'e1', kind: 'single', size: '', qty: 1, made: false }, { id: 'r1', kind: 'pair', size: '56', qty: 1, made: true }]);
+assert.equal(pl.gift, undefined); assert.equal(pl.note, '');
+// Decision 37: a gift travels as a flag and inside the note (so an older server still passes it on).
+const g = orderPayload(L, { ...f, gift: '1', giftNote: ' تولدت مبارک ', note: 'عصر تحویل' });
+assert.deepEqual([g.gift, g.giftNote, g.note], [true, 'تولدت مبارک', 'هدیه است؛ قیمت روی بسته نیاید. یادداشت کارت: تولدت مبارک\nعصر تحویل']);
 let r = checkReceipt({ amount: '۱۳٬۷۵۰٬۰۰۰', ref: '۱۲۳ ۴۵۶', image: 'data:x' }, 13750000);
 assert.deepEqual([Object.keys(r.errors).length, r.amount, r.ref, r.differs], [0, 13750000, '123456', false]);
 assert.equal(checkReceipt({ amount: '100', ref: '1234', image: 'x' }, 13750000).differs, true);

@@ -21,7 +21,7 @@ const sample = { ...live, collections: [{ id: 'ashna', name: 'آشنا', desc: '
     // earring: pair ↔ single
     const e0 = sample.items.find(i => i.id === ear[0].id);
     await pg.goto(`http://localhost:8771/site/#/p/${e0.id}`); await pg.waitForTimeout(1200);
-    ok(await pg.locator('.coll-link').innerText() === 'از مجموعهٔ آشنا', `${tag}: «from collection» link`);
+    ok(await pg.locator('.coll-link').innerText() === 'از کالکشن آشنا', `${tag}: «from collection» link`);
     await pg.locator('label.radio', { hasText: 'لنگهٔ تک' }).click(); await pg.waitForTimeout(400);
     const wa = decodeURIComponent(await pg.locator('.info a[href*="wa.me"]').first().getAttribute('href'));
     ok(wa.includes('انتخاب: لنگهٔ تک') && wa.includes(e0.single.toLocaleString('en').replace(/,/g, '٬').replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d])), `${tag}: single changes the price in the message`);
