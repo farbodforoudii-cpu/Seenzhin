@@ -2,19 +2,93 @@
  "app": "seenzhin",
  "kind": "catalog",
  "v": 1,
- "at": "2026-11-29T18:59:41.208Z",
+ "at": "2026-11-30T04:52:17.347Z",
  "currency": "IRT",
  "collections": [],
  "prep": {
   "min": 10,
   "max": 14
  },
+ "policy": {},
+ "brand": {},
  "items": [
+  {
+   "id": "mx26kaquxcvm7z",
+   "title": "گل سینه گلی جون",
+   "desc": "",
+   "category": "گل‌سینه",
+   "type": "گل‌سینه",
+   "material": "نقره",
+   "weight": 10,
+   "price": 14000000,
+   "availability": "available",
+   "photos": [
+    {
+     "id": "mx26k32zcw4kjb",
+     "url": "img/p/mx26k32zcw4kjb.jpg",
+     "small": "img/p/mx26k32zcw4kjb-s.jpg"
+    }
+   ]
+  },
+  {
+   "id": "mx26iakpnmqjyi",
+   "title": "تابلوی تاج",
+   "desc": "",
+   "category": "برای فضا",
+   "type": "تابلوی نقره",
+   "material": "نقره",
+   "weight": 60,
+   "price": 83000000,
+   "availability": "available",
+   "photos": [
+    {
+     "id": "mx26hcymb8egrn",
+     "url": "img/p/mx26hcymb8egrn.jpg",
+     "small": "img/p/mx26hcymb8egrn-s.jpg"
+    }
+   ]
+  },
+  {
+   "id": "mx26fnonr5nvfj",
+   "title": "چوب سیگار costume ",
+   "desc": "",
+   "category": "برای فضا",
+   "type": "دست‌سازها",
+   "material": "نقره",
+   "weight": 10,
+   "price": 15000000,
+   "availability": "available",
+   "photos": [
+    {
+     "id": "mx26f9vkkdvb4f",
+     "url": "img/p/mx26f9vkkdvb4f.jpg",
+     "small": "img/p/mx26f9vkkdvb4f-s.jpg"
+    }
+   ]
+  },
+  {
+   "id": "mx26ec2elkn45k",
+   "title": "چوب سیگار gher",
+   "desc": "",
+   "category": "برای فضا",
+   "type": "دست‌سازها",
+   "material": "نقره",
+   "weight": 14,
+   "price": 19000000,
+   "availability": "available",
+   "photos": [
+    {
+     "id": "mx26dq9cnxj2it",
+     "url": "img/p/mx26dq9cnxj2it.jpg",
+     "small": "img/p/mx26dq9cnxj2it-s.jpg"
+    }
+   ]
+  },
   {
    "id": "mwz7b9jke9kkd8",
    "title": "چشم و اشک",
    "desc": "",
-   "category": "جواهرات",
+   "category": "گوشواره",
    "type": "گوشواره",
    "material": "نقره",
    "weight": 8,
@@ -32,7 +106,7 @@
    "id": "mwz4l1ock9gmu8",
    "title": " پرواز",
    "desc": "",
-   "category": "جواهرات",
+   "category": "گوشواره",
    "type": "گوشواره",
    "material": "نقره",
    "weight": 7,
@@ -50,8 +124,8 @@
    "id": "mwz4d86xhlf1vo",
    "title": "گل سینه بهار",
    "desc": "",
-   "category": "جواهرات",
-   "type": "سنجاق",
+   "category": "گل‌سینه",
+   "type": "گل‌سینه",
    "material": "نقره",
    "weight": 20,
    "price": 33000000,
@@ -68,7 +142,7 @@
    "id": "mwz47nvj83frzj",
    "title": "قلب",
    "desc": "",
-   "category": "جواهرات",
+   "category": "گوشواره",
    "type": "گوشواره",
    "material": "نقره",
    "weight": 8,
@@ -86,7 +160,7 @@
    "id": "mwz46wlapf4psp",
    "title": "شکوفه",
    "desc": "",
-   "category": "جواهرات",
+   "category": "گوشواره",
    "type": "گوشواره",
    "material": "نقره",
    "weight": 10,
@@ -104,7 +178,7 @@
    "id": "mwz3z90j16voj0",
    "title": "پاپیون و قلب",
    "desc": "",
-   "category": "جواهرات",
+   "category": "گوشواره",
    "type": "گوشواره",
    "material": "نقره",
    "weight": 7,
@@ -122,7 +196,7 @@
    "id": "mwz3y49xxzpxpq",
    "title": "Dantel",
    "desc": "",
-   "category": "جواهرات",
+   "category": "گوشواره",
    "type": "گوشواره",
    "material": "نقره",
    "weight": 13,
@@ -140,7 +214,7 @@
    "id": "mwz3xi2h1p52pj",
    "title": "اشک",
    "desc": "",
-   "category": "جواهرات",
+   "category": "گوشواره",
    "type": "گوشواره",
    "material": "نقره",
    "weight": 22,
@@ -158,7 +232,7 @@
    "id": "mwz3tmrh920pod",
    "title": "تاجی",
    "desc": "",
-   "category": "جواهرات",
+   "category": "گوشواره",
    "type": "گوشواره",
    "material": "نقره",
    "weight": 14,
@@ -176,8 +250,8 @@
    "id": "mwz3qovgle0mmm",
    "title": "قو",
    "desc": "",
-   "category": "تندیس و مجسمه",
-   "type": "مجسمه",
+   "category": "برای فضا",
+   "type": "تندیس و مجسمه",
    "material": "برنز",
    "weight": null,
    "price": 54000000,
@@ -194,8 +268,8 @@
    "id": "mwz3meanc2pye3",
    "title": "تابلو ایران",
    "desc": "",
-   "category": "تابلوی نقره",
-   "type": "بزرگ",
+   "category": "برای فضا",
+   "type": "تابلوی نقره",
    "material": "نقره",
    "weight": 100,
    "price": 128000000,
@@ -205,6 +279,34 @@
      "id": "mwz3m850dnoeeg",
      "url": "img/p/mwz3m850dnoeeg.jpg",
      "small": "img/p/mwz3m850dnoeeg-s.jpg"
+    }
+   ]
+  },
+  {
+   "id": "mwz3k9i7a6m5ue",
+   "title": "Aghoosh",
+   "desc": "",
+   "category": "انگشتر",
+   "type": "انگشتر",
+   "material": "نقره",
+   "weight": 7,
+   "price": 13000000,
+   "availability": "available",
+   "photos": [
+    {
+     "id": "mwz3k37tq0n4xv",
+     "url": "img/p/mwz3k37tq0n4xv.jpg",
+     "small": "img/p/mwz3k37tq0n4xv-s.jpg"
+    }
+   ],
+   "sizes": [
+    {
+     "v": "52",
+     "ready": false
+    },
+    {
+     "v": "54",
+     "ready": false
     }
    ]
   }
