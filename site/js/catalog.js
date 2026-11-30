@@ -96,10 +96,12 @@ export function normalize(raw) {
       collection: p.collection ? String(p.collection) : '',
       single: Number(p.single) > 0 ? Math.round(Number(p.single)) : null,
       sizes: (Array.isArray(p.sizes) ? p.sizes : []).filter(z => z && String(z.v ?? '').trim()).slice(0, 20).map(z => ({ v: String(z.v).trim().slice(0, 12), ready: !!z.ready })),
-      // Decision 37: sales role (signature pieces lead the home page), size and clasp.
-      role: ['entry', 'signature', 'statement'].includes(p.role) ? p.role : '',
-      dims: String(p.dims || '').trim().slice(0, 60),
-      clasp: String(p.clasp || '').trim().slice(0, 60),
+      // Decision 40: product line (Ashna pieces have their own tab); old sales roles map onto it. Size only for
+      // panels (width × height); typed sizes and clasps are no longer shown (Servin: the photos and text say it).
+      role: ({ entry: 'regular', statement: 'signature' })[p.role] || (['ashna', 'signature', 'regular'].includes(p.role) ? p.role : ''),
+      dims: Number(p.w) > 0 && Number(p.h) > 0 ? `${faDigits(String(p.w).replace('.', '٫'))} × ${faDigits(String(p.h).replace('.', '٫'))} سانتی‌متر`
+        : ['برای فضا', ...OLD_SPACE].includes(String(p.category || '').trim()) ? String(p.dims || '').trim().slice(0, 60) : '',
+      clasp: '',
     }));
 }
 
@@ -286,7 +288,7 @@ export function parseRoute(hash) {
   if (page === 'collection' && parts[1]) return { page: 'collection', id: parts[1], query };
   if (page === 'order' && parts[1]) return { page: 'order', id: parts[1], query };
   if (page === 'track' && parts[1]) return { page: 'track', id: parts[1], query };   // decision 38
-  if (['home', 'shop', 'custom', 'saved', 'about', 'care', 'contact', 'preview', 'account', 'collections', 'mix', 'cart', 'checkout'].includes(page)) return { page, query };
+  if (['home', 'shop', 'ashna', 'custom', 'saved', 'about', 'care', 'contact', 'preview', 'account', 'collections', 'mix', 'cart', 'checkout'].includes(page)) return { page, query };
   return { page: 'notfound', query };
 }
 export function shopHash(q) {

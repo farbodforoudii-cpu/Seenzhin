@@ -689,3 +689,4 @@ html, body { overflow-x: clip; }
 @media (min-width: 1200px) { .muse-grid { columns: 5; } }
 @media (min-width: 760px) { .muse-grid .muse-fig { margin: 0 0 16px; break-inside: avoid; } }
 .muse-img { width: 100%; height: auto; display: block; border-radius: var(--r); background: var(--well); }
+.coll-head + .sig { padding-top: 8px; }

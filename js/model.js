@@ -20,13 +20,17 @@ export const CATEGORIES = [
 export const SUB_ALIAS = { 'سنجاق': 'گل‌سینه' };
 export const subOf = p => (p && p.sub && SUB_ALIAS[p.sub]) || (p && p.sub) || null;
 
-// Sales role (decision 37): a label next to the level; it never changes the price.
+// Product line (decision 40, Servin; was «sales role» in decision 37): it never changes the price.
+// Ashna pieces get their own tab on the site («Ashna Collection»).
 export const ROLES = [
-  { id: 'entry', name: 'شروع', hint: 'اولین خرید از سین‌ژین؛ ساده‌تر و در دسترس‌تر' },
-  { id: 'signature', name: 'امضا', hint: 'قطعه‌های اصلی و هویت‌ساز برند' },
-  { id: 'statement', name: 'شاخص', hint: 'جسور و چشمگیر، با ارزش بالاتر' },
+  { id: 'ashna', name: 'Ashna', hint: 'کالکشن آشنا؛ روی سایت در تب جدای «Ashna Collection»' },
+  { id: 'signature', name: 'Signature', hint: 'قطعه‌های امضادار و هویت‌ساز سین‌ژین' },
+  { id: 'regular', name: 'Regular', hint: 'قطعه‌های همیشگی فروشگاه' },
 ];
-export const roleOf = id => ROLES.find(r => r.id === id) || null;
+// Old sales roles (decision 37) → lines.
+export const OLD_ROLE = { entry: 'regular', statement: 'signature' };
+export const lineOf = id => OLD_ROLE[id] || (ROLES.some(r => r.id === id) ? id : '');
+export const roleOf = id => ROLES.find(r => r.id === lineOf(id)) || null;
 
 export const LEVELS = [
   { id: 'simple', name: 'ساده', hint: 'طرح ساده یا تکراری' },
@@ -184,7 +188,7 @@ export function setupSteps(settings, products) {
 export const LAUNCH_POLICY = ['shipping', 'exchange', 'services', 'packaging'];
 export function launchSteps(settings, products) {
   const site = products.filter(p => p.onSite), man = (settings && settings.launch) || {}, P = (settings && settings.policy) || {};
-  const noRole = site.filter(p => !p.role), jewel = site.filter(p => p.cat === 'jewelry' && !String(p.dims || '').trim());
+  const noRole = site.filter(p => !lineOf(p.role));
   const pol = LAUNCH_POLICY.filter(k => P[k]).length;
   // Brand photos (decision 37): how many are still missing, at least this many per slot.
   const BP = (settings && settings.brandPhotos) || {}, need = { hero: 1, ashna: 3, packaging: 1, process: 3, style: 3, about: 2 };
@@ -192,10 +196,8 @@ export function launchSteps(settings, products) {
   return [
     { id: 'policy', who: 'سروین', text: 'متن ارسال، تعویض و خدمات را بخوانید و هر کدام را روشن یا خاموش کنید', done: pol === LAUNCH_POLICY.length,
       left: LAUNCH_POLICY.length - pol, unit: 'بخش', act: 'settings' },
-    { id: 'roles', who: 'سروین و فربد', text: 'برای قطعه‌های روی سایت «نقش فروش» بگذارید', done: !!site.length && !noRole.length, left: noRole.length, unit: 'قطعه',
+    { id: 'roles', who: 'سروین', text: 'برای قطعه‌های روی سایت «خط محصول» را انتخاب کنید: Ashna، Signature یا Regular', done: !!site.length && !noRole.length, left: noRole.length, unit: 'قطعه',
       act: noRole.length ? 'edit:' + noRole[0].id : 'home' },
-    { id: 'dims', who: 'سروین', text: 'اندازه و نوع اتصال جواهرهای روی سایت را بنویسید', done: !!site.length && !jewel.length, left: jewel.length, unit: 'قطعه',
-      act: jewel.length ? 'edit:' + jewel[0].id : 'home' },
     { id: 'photos', who: 'سروین', text: 'عکس‌های برند سایت را در اپ بگذارید', done: !photoLeft, left: photoLeft, unit: 'عکس', act: 'brand' },
     { id: 'pay', who: 'سروین', text: 'کارت، شبا و دو هزینهٔ ارسال را وارد کنید و فروش در سایت را روشن کنید', done: !!(settings && settings.shop && settings.shop.open), act: 'settings' },
     { id: 'test', who: 'فربد', text: 'یک خرید آزمایشی با مبلغ کم از سایت انجام دهید', done: !!man.test, manual: true },

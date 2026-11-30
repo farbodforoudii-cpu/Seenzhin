@@ -23,9 +23,10 @@ assert.equal(suggestInvoice(P, { cat: 'jewelry', sub: 'انگشتر', level: 'sp
 assert.equal(suggestInvoice(P, { sub: 'انگشتر' }), null);                     // no category, no guess
 assert.equal(marketGap(st, { silver: { p: 105000 } })[0].pct.toFixed(2), '0.05');
 assert.equal(marketGap(st, { silver: { p: 101000 } }).length, 0);           // under 2%: no nagging
-// Decision 37: sales roles with their price range; no role last.
-const rm = roleMix([{ role: 'entry', v: 3 }, { role: 'entry', v: 5 }, { role: 'signature', v: 9 }, { v: 0 }], p => p.v);
-assert.deepEqual(rm, [{ id: 'entry', name: 'شروع', count: 2, min: 3, max: 5 }, { id: 'signature', name: 'امضا', count: 1, min: 9, max: 9 }, { id: '', name: 'بدون نقش', count: 1, min: null, max: null }]);
+// Decision 40: product lines with their price range (old roles counted in their new line); no line last.
+const rm = roleMix([{ role: 'ashna', v: 3 }, { role: 'ashna', v: 5 }, { role: 'statement', v: 9 }, { role: 'entry', v: 2 }, { v: 0 }], p => p.v);
+assert.deepEqual(rm, [{ id: 'ashna', name: 'Ashna', count: 2, min: 3, max: 5 }, { id: 'signature', name: 'Signature', count: 1, min: 9, max: 9 },
+  { id: 'regular', name: 'Regular', count: 1, min: 2, max: 2 }, { id: '', name: 'بدون خط', count: 1, min: null, max: null }]);
 // Certificate: only known facts, Persian digits, weight only for the brand's own metal; a stable number.
 assert.deepEqual(certFacts({ sub: 'انگشتر', material: 'silver', weight: 12, clasp: '' }, { collection: 'آشنا' }), [['نوع', 'انگشتر'], ['کالکشن', 'آشنا'], ['فلز', 'نقرهٔ ۹۲۵'], ['وزن تقریبی', '۱۲ گرم']]);
 assert.deepEqual(certFacts({ sub: 'مجسمه', material: 'bronze', weight: 3000 }, { weightShown: false }), [['نوع', 'مجسمه'], ['فلز', 'برنز']]);

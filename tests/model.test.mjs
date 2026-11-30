@@ -115,12 +115,12 @@ console.log('model ok');
 // Decision 37: the site-ready checklist ticks what the app can see; the rest by hand.
 {
   const { launchSteps } = await import('../js/model.js');
-  const P = [{ id: 'a', onSite: true, cat: 'jewelry', role: 'entry' }, { id: 'b', onSite: true, cat: 'jewelry', dims: '۲ سانتی‌متر' }, { id: 'c', onSite: false }];
+  const P = [{ id: 'a', onSite: true, cat: 'jewelry', role: 'entry' }, { id: 'b', onSite: true, cat: 'jewelry', role: 'bogus' }, { id: 'c', onSite: false }];
   let L = launchSteps({ policy: { shipping: { on: true } }, shop: {} }, P);
   const by = id => L.find(s => s.id === id);
-  assert.deepEqual([by('policy').done, by('policy').left, by('roles').left, by('roles').act, by('dims').left, by('dims').act, by('photos').left, by('pay').done], [false, 3, 1, 'edit:b', 1, 'edit:a', 13, false]);
+  assert.deepEqual([by('policy').done, by('policy').left, by('roles').left, by('roles').act, by('dims'), by('photos').left, by('pay').done], [false, 3, 1, 'edit:b', undefined, 13, false]);
   assert.equal(launchSteps({ brandPhotos: { hero: ['a'], ashna: ['b', 'c', 'd'], packaging: ['e'], process: ['f', 'g', 'h'], style: ['j', 'k', 'l'], about: ['m', 'n'] } }, P).find(s => s.id === 'photos').done, true);
   L = launchSteps({ policy: { shipping: {}, exchange: {}, services: {}, packaging: {} }, shop: { open: true } }, [{ id: 'x', onSite: true, cat: 'panel', role: 'statement' }]);
-  assert.deepEqual(L.filter(s => s.done).map(s => s.id), ['policy', 'roles', 'dims', 'pay']);
+  assert.deepEqual(L.filter(s => s.done).map(s => s.id), ['policy', 'roles', 'pay']);
   console.log('launch ok');
 }

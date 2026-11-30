@@ -1,5 +1,5 @@
 // Analysis for Servin. Pure functions; every number returned with what it is made of, so the UI can explain it.
-import { CATEGORIES, LEVELS, FORMULAS, ROLES, price, supplierOf, drifted } from './model.js';
+import { CATEGORIES, LEVELS, FORMULAS, ROLES, lineOf, price, supplierOf, drifted } from './model.js';
 
 const DAY = 864e5;
 export const shownPrice = (p, st) => (p.approved ? p.approved.price : price(p, st).final);
@@ -164,8 +164,8 @@ export function jobsFor(products, st, now = Date.now()) {
 // Sales roles (decision 37): how many designs of each role and their price range, so Servin sees whether there are
 // enough entry pieces and enough signature pieces. `shown(p)` is the price the customer sees.
 export function roleMix(products, shown) {
-  const rows = [...ROLES, { id: '', name: 'بدون نقش' }].map(r => {
-    const ps = products.filter(p => (p.role || '') === r.id), prices = ps.map(shown).filter(v => v > 0);
+  const rows = [...ROLES, { id: '', name: 'بدون خط' }].map(r => {
+    const ps = products.filter(p => lineOf(p.role) === r.id), prices = ps.map(shown).filter(v => v > 0);
     return { id: r.id, name: r.name, count: ps.length, min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null };
   });
   return rows.filter(r => r.count);

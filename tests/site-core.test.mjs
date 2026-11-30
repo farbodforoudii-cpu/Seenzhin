@@ -57,6 +57,14 @@ assert.deepEqual(filterItems(items, { q: 'برنز' }).map(p => p.id), ['5']);  
 assert.deepEqual(filterItems(items, { q: 'نیست' }), []);
 assert.equal(catSlug('دسته‌ای تازه'), 'دسته‌ای تازه');
 assert.deepEqual(parseRoute('#/track/tabc123'), { page: 'track', id: 'tabc123', query: {} });   // decision 38
+assert.deepEqual(parseRoute('#/ashna'), { page: 'ashna', query: {} });   // decision 40: the Ashna tab
+// Decision 40: product lines (old roles mapped); a jewel's typed size and clasp are not shown; a panel's size is.
+{
+  const L = normalize({ items: [
+    { id: 'a', title: 'آ', category: 'انگشتر', role: 'statement', dims: '۲ سانتی‌متر', clasp: 'قفل' },
+    { id: 'b', title: 'ب', category: 'برای فضا', type: 'تابلوی نقره', role: 'ashna', w: 30, h: 40 }, { id: 'c', title: 'پ', role: 'x' }] });
+  assert.deepEqual(L.map(p => [p.role, p.dims, p.clasp]), [['signature', '', ''], ['ashna', '۳۰ × ۴۰ سانتی‌متر', ''], ['', '', '']]);
+}
 
 assert.deepEqual(categoriesOf(items).map(c => [c.slug, c.count]), [['rings', 1], ['earrings', 1], ['space', 2]]);
 assert.deepEqual(related(items, items[0]).map(p => p.id)[0], '2');               // jewelry with jewelry (same type scores)

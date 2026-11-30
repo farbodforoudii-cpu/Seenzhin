@@ -26,8 +26,9 @@ assert.deepEqual(siteExtras({}), { collections: [], prep: DEFAULT_PREP, policy: 
 // Brand photos: known slots only, ids as text, at most the slot's count.
 assert.deepEqual(siteExtras({ brandPhotos: { hero: ['a', 'b'], ashna: ['c', 5, ''], bogus: ['x'] } }).brand, { hero: ['a'], ashna: ['c'] });
 assert.deepEqual(siteExtras({ prep: { min: 9, max: 3 } }).prep, DEFAULT_PREP, 'a broken range falls back to 10–14');
-// Decision 37: role, size and clasp; a panel's size from width × height; policy only when switched on.
-assert.deepEqual(siteOptions({ sub: 'انگشتر', role: 'signature', dims: '  ۲ سانتی‌متر ', clasp: 'قفل' }, st), { role: 'signature', dims: '۲ سانتی‌متر', clasp: 'قفل' });
+// Decision 40: product line (old roles mapped); typed size and clasp no longer go out; a panel's size from width × height.
+assert.deepEqual(siteOptions({ sub: 'انگشتر', role: 'ashna', dims: '  ۲ سانتی‌متر ', clasp: 'قفل' }, st), { role: 'ashna' });
+assert.deepEqual(siteOptions({ sub: 'انگشتر', role: 'entry' }, st), { role: 'regular' });
 assert.deepEqual(siteOptions({ cat: 'panel', w: 30, h: 40.5, role: 'bogus' }, st), { dims: '۳۰ × ۴۰٫۵ سانتی‌متر' });
 assert.deepEqual(siteExtras({ policy: { shipping: { text: 'پیشتاز', on: true }, exchange: { text: 'هفت روز', on: false }, services: { on: true, text: ' ' } } }).policy, { shipping: 'پیشتاز' });
 assert.equal(POLICY_PARTS.length, 4);

@@ -1,6 +1,6 @@
 import { db, requestPersistence } from './db.js';
 import {
-  FORMULAS, CATEGORIES, LEVELS, MATERIALS, STATUSES, ROUNDING, ROLES, SUB_ALIAS,
+  FORMULAS, CATEGORIES, LEVELS, MATERIALS, STATUSES, ROUNDING, ROLES, SUB_ALIAS, lineOf, OLD_ROLE,
   defaultSettings, catOf, formulaOf, matOf, levelOf, supplierOf, price, drifted, setupSteps, unitsOf, launchSteps,
 } from './model.js';
 import { fmt, fmtDec, iso, parseNum, esc, faDigits, short, shortParts } from './format.js';
@@ -17,7 +17,7 @@ import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPric
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۴۳';
+const APP_VERSION = '۴۴';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -146,6 +146,7 @@ async function boot() {
   await repairSold();
   await renameSubs();
   await allOnSite();
+  await oldRoles();
   await linkOldInvoices();
   loadMarket();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
@@ -193,6 +194,12 @@ async function renameSubs() {
   if (fixed.length) { await db.putMany('products', fixed); render(); }
 }
 
+// Decision 40: old sales roles become product lines (شروع → Regular، شاخص → Signature؛ امضا stays Signature).
+async function oldRoles() {
+  const now = Date.now(), moved = S.products.filter(p => OLD_ROLE[p.role]);
+  for (const p of moved) { p.role = OLD_ROLE[p.role]; p.updatedAt = now; }
+  if (moved.length) await db.putMany('products', moved);
+}
 // Decision 37 (Farbod): everything Servin adds goes on the site. Once per account, every product is put on the site;
 // new products start on the site (the switch still hides one). Both phones may run it: the result is the same.
 async function allOnSite() {
@@ -386,7 +393,7 @@ function viewAnalysis() {
   }
   const roles = roleMix(S.products, p => shownPrice(p, S.settings));
   if (roles.some(r => r.id)) {
-    h += `<div class="stitle">نقش فروش</div><div class="group enter">${roles.map(r => `<div class="cell"><span class="c-main"><b>${r.name}</b><small>${say(r.min ? (r.min === r.max ? `${plain(r.min)} تومان` : `از ${plain(r.min)} تا ${plain(r.max)} تومان`) : 'قیمت ندارد')}</small></span><span class="sec">${say(`${r.count} طرح`)}</span></div>`).join('')}</div>
+    h += `<div class="stitle">خط محصول</div><div class="group enter">${roles.map(r => `<div class="cell"><span class="c-main"><b>${r.name}</b><small>${say(r.min ? (r.min === r.max ? `${plain(r.min)} تومان` : `از ${plain(r.min)} تا ${plain(r.max)} تومان`) : 'قیمت ندارد')}</small></span><span class="sec">${say(`${r.count} طرح`)}</span></div>`).join('')}</div>
       <p class="foot">قطعه‌های «شروع» راه ورود مشتری تازه‌اند و «امضا» هویت برند؛ هر دو باید چند طرح داشته باشند.</p>`;
   }
   h += demandBox();
@@ -1321,16 +1328,12 @@ function optionsBox(d, r) {
     ${sz.length ? `<div class="cell col"><span class="sec">آماده کدام است؟ بقیه «ساخته می‌شود» و زمان آماده‌سازی می‌گیرند.</span>
       <div class="chips wrap">${sz.map(s => `<button class="chip ${s.ready ? 'on' : ''}" data-sizeready="${esc(s.v)}" aria-pressed="${s.ready}"><span>${esc(faDigits(s.v))}، ${s.ready ? 'آماده' : 'ساخته می‌شود'}</span></button>`).join('')}</div></div>` : ''}
   </div>`;
-  // Decision 37: sales role (never changes the price), size and clasp shown on the site's product page.
-  const jew = d.cat === 'jewelry', panel = formulaOf(d) === 'panel';
-  h += `<div class="stitle">مشخصات و نقش فروش</div><div class="group">
-    <label class="cell"><span class="c-main"><b>نقش فروش</b><small>${d.role ? say(ROLES.find(x => x.id === d.role).hint) : 'به قیمت دست نمی‌زند؛ برای ترتیب سایت و تحلیل'}</small></span>
-      <select class="bare" data-pfield="role"><option value="">بدون نقش</option>${ROLES.map(x => `<option value="${x.id}" ${d.role === x.id ? 'selected' : ''}>${x.name}</option>`).join('')}</select></label>
-    ${panel ? `<div class="cell"><span class="c-main"><b>اندازه</b><small>${d.w && d.h ? say(`از عرض و ارتفاع: ${d.w} × ${d.h} سانتی‌متر`) : 'عرض و ارتفاع را در «هزینه‌ها» بنویسید'}</small></span></div>`
-      : `<label class="cell col pf"><span class="c-main"><b>اندازه</b><small>اختیاری؛ همان‌طور که مشتری می‌فهمد</small></span>
-      <input class="bare txt" data-text="dims" placeholder="${jew ? 'مثلاً ارتفاع ۳ سانتی‌متر' : 'مثلاً ۲۰ × ۳۰ سانتی‌متر'}" value="${esc(d.dims || '')}"></label>`}
-    ${jew ? `<label class="cell col pf"><span class="c-main"><b>نوع اتصال</b><small>اختیاری</small></span>
-      <input class="bare txt" data-text="clasp" placeholder="مثلاً قفل میخی، قلاب، زنجیر ۴۵ سانتی‌متر" value="${esc(d.clasp || '')}"></label>` : ''}
+  // Decision 40 (Servin): the product line — Ashna, Signature or Regular; never changes the price. No size or clasp
+  // fields: the photos (alone and worn) show the size, and the description says the rest.
+  const line = lineOf(d.role), R = ROLES.find(x => x.id === line);
+  h += `<div class="group">
+    <label class="cell"><span class="c-main"><b>خط محصول</b><small>${R ? say(R.hint) : 'Ashna، Signature یا Regular؛ به قیمت دست نمی‌زند'}</small></span>
+      <select class="bare" data-pfield="role" dir="ltr"><option value="">—</option>${ROLES.map(x => `<option value="${x.id}" ${line === x.id ? 'selected' : ''}>${x.name}</option>`).join('')}</select></label>
   </div>`;
   return h;
 }

@@ -4,6 +4,8 @@ const FA = '۰۱۲۳۴۵۶۷۸۹';
 const latin = s => String(s ?? '').replace(/[۰-۹]/g, d => FA.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 
 export const DEFAULT_PREP = { min: 10, max: 14 };     // working days, for anything made after the order
+// Product line (decision 40); old sales roles of decision 37 map onto it (same as model.js lineOf).
+const lineOf = r => ({ entry: 'regular', statement: 'signature' })[r] || (['ashna', 'signature', 'regular'].includes(r) ? r : '');
 export const isEarring = p => !!p && p.sub === 'گوشواره';
 
 // A single earring: half of the pair plus 10% for the separate work, rounded to 50,000 toman. Only a suggestion:
@@ -43,11 +45,9 @@ export function siteOptions(p, st) {
   if (c) out.collection = c.id;
   if (isEarring(p) && p.single > 0) out.single = Math.round(p.single);
   if (p.sizes && p.sizes.length) out.sizes = p.sizes.map(s => ({ v: String(s.v), ready: !!s.ready }));
-  // Decision 37: sales role, size and clasp (a panel's size comes from its width and height).
-  if (['entry', 'signature', 'statement'].includes(p.role)) out.role = p.role;
-  const dims = clean(p.dims, 60) || (p.w > 0 && p.h > 0 ? `${fa(p.w)} × ${fa(p.h)} سانتی‌متر` : '');
-  if (dims) out.dims = dims;
-  const clasp = clean(p.clasp, 60); if (clasp) out.clasp = clasp;
+  // Decision 40: product line; size only for panels (from width × height). No typed size or clasp.
+  const line = lineOf(p.role); if (line) out.role = line;
+  if (p.w > 0 && p.h > 0) out.dims = `${fa(p.w)} × ${fa(p.h)} سانتی‌متر`;
   return out;
 }
 const clean = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
