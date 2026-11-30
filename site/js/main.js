@@ -156,6 +156,14 @@ function signature() {
     <div class="sig-row">${items.map(x => `<figure class="sig-fig">${img(x.photo, x.alt || x.label || '', 'sig-img')}<figcaption class="serif" lang="en" dir="ltr">${esc(x.label || '')}</figcaption></figure>`).join('')}</div>
   </section>`;
 }
+function muse() {
+  const M = B().muse || {}, items = (M.items || []).filter(x => x && x.photo);
+  if (items.length < 4) return '';
+  return `<section class="s muse">
+    <div class="sig-head"><h2 class="serif" lang="en" dir="ltr">${esc(M.title || 'The Muse')}</h2>${M.lead ? `<p class="sig-text">${esc(M.lead)}</p>` : ''}</div>
+    <div class="muse-grid">${items.map(x => `<figure class="muse-fig">${img(x.photo, x.alt || '', 'muse-img')}</figure>`).join('')}</div>
+  </section>`;
+}
 function processStory() {
   const P = (B().process || []).filter(x => x && x.title);
   if (!P.length) return '';
@@ -233,6 +241,8 @@ function home() {
   const show = ashItems.length ? ashItems.slice(0, 8) : works;
   h += `<section class="s"><div class="s-head"><h2>${ashItems.length ? `کالکشن ${esc(ash.name)}` : 'منتخب'}</h2><a class="link" href="${ashItems.length ? '#/collection/' + encodeURIComponent(ash.id) : '#/shop'}">همهٔ محصولات</a></div>
       ${show.length ? `<div class="rail">${show.map(card).join('')}</div>` : empty('هنوز قطعه‌ای روی سایت نیست.')}</section>`;
+  // 4. The Muse (Servin's references, with their owners' permission): art is why the pieces are different.
+  h += muse();
   // 5. Kinds of pieces, as photos.
   if (cats.length > 1) h += `<section class="s"><div class="s-head"><h2>دسته‌ها</h2></div><div class="rail tiles">${cats.map(c => {
       const p = top.find(x => x.category === c.name && x.photos.length);

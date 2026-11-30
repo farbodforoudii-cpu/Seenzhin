@@ -95,6 +95,52 @@
      "alt": "انگشتر آغوش روی دست"
     }
    ]
+  },
+  "muse": {
+   "title": "The Muse",
+   "lead": "تور، نور، حرکت؛ آنچه پیش از نقره دیده‌ایم.",
+   "items": [
+    {
+     "photo": "img/brand/muse-lace-veil.jpg",
+     "alt": "صورت زیر تور گیپور"
+    },
+    {
+     "photo": "img/brand/muse-sun.jpg",
+     "alt": "نقش برجستهٔ خورشید"
+    },
+    {
+     "photo": "img/brand/muse-victory.jpg",
+     "alt": "مجسمهٔ بال‌دار"
+    },
+    {
+     "photo": "img/brand/muse-calla.jpg",
+     "alt": "گل شیپوری و پیراهن بلند"
+    },
+    {
+     "photo": "img/brand/muse-heart.jpg",
+     "alt": "قلب گیپوری با گل رز"
+    },
+    {
+     "photo": "img/brand/muse-light.jpg",
+     "alt": "زن در نور طلایی"
+    },
+    {
+     "photo": "img/brand/muse-antique.jpg",
+     "alt": "گیپور قدیمی"
+    },
+    {
+     "photo": "img/brand/muse-motion.jpg",
+     "alt": "حرکت پارچه"
+    },
+    {
+     "photo": "img/brand/muse-curtain.jpg",
+     "alt": "پردهٔ قلاب‌بافی"
+    },
+    {
+     "photo": "img/brand/muse-tulle.jpg",
+     "alt": "صورت پشت تور گل‌دوزی"
+    }
+   ]
   }
  }
 }

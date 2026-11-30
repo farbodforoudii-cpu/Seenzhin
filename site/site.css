@@ -677,3 +677,15 @@ html, body { overflow-x: clip; }
 @media (max-width: 759px) { .sig-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 72%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
   margin-inline: calc(-1 * var(--gut)); padding: 0 var(--gut); } .sig-row::-webkit-scrollbar { display: none; } .sig-fig { scroll-snap-align: start; } }
 .stage-media img { object-position: 50% 62%; }
+
+/* The Muse: Servin's references as a quiet mood wall (columns keep each photo's own shape) */
+.muse-grid { display: grid; grid-auto-flow: column; grid-auto-columns: 58%; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory;
+  scrollbar-width: none; margin-inline: calc(-1 * var(--gut)); padding: 0 var(--gut); }
+.muse-grid::-webkit-scrollbar { display: none; }
+.muse-grid .muse-fig { margin: 0; scroll-snap-align: start; }
+.muse-grid .muse-img { aspect-ratio: 4 / 5; object-fit: cover; height: 100%; }
+@media (min-width: 760px) { .muse-grid { display: block; overflow: visible; margin: 0; padding: 0; columns: 4; column-gap: 16px; }
+  .muse-grid .muse-img { aspect-ratio: auto; height: auto; } }
+@media (min-width: 1200px) { .muse-grid { columns: 5; } }
+@media (min-width: 760px) { .muse-grid .muse-fig { margin: 0 0 16px; break-inside: avoid; } }
+.muse-img { width: 100%; height: auto; display: block; border-radius: var(--r); background: var(--well); }
