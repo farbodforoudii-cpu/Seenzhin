@@ -9,8 +9,8 @@ const ears = live.items.filter(i => i.type === 'گوشواره').slice(0, 3), ri
 const JEW = ['انگشتر', 'گوشواره', 'گردنبند', 'دستبند', 'گل‌سینه', 'اکسسوری'];
 live.items = live.items.map(i => i.category === 'جواهرات' || JEW.includes(i.category) ? { ...i, category: i.type || 'گوشواره' } : { ...i, category: 'برای فضا' });
 const sample = { ...live, policy: { shipping: 'ارسال به سراسر ایران با پست پیشتاز. قطعه‌های آماده ۲ تا ۴ روز کاری پس از تأیید پرداخت ارسال می‌شوند.', packaging: 'هر قطعه در جعبهٔ سین‌ژین، با شناسنامه و راهنمای نگهداری.' }, collections: [{ id: 'ashna', name: 'آشنا', desc: 'نقره‌هایی که آشنا به نظر می‌رسند.', status: 'live' }, { id: 'nx', name: 'مجموعهٔ تازه', desc: '', status: 'soon' }], prep: { min: 10, max: 14 },
-  items: live.items.map(i => ears.includes(i) ? { ...i, collection: 'ashna', single: Math.round(i.price * 0.55 / 50000) * 50000, availability: 'available' }
-    : i === ring ? { ...i, type: 'انگشتر', category: 'انگشتر', role: 'signature', dims: 'پهنای ۸ میلی‌متر', collection: 'ashna', sizes: [{ v: '52', ready: true }, { v: '56', ready: false }], availability: 'available' } : i) };
+  items: live.items.map(i => ears.some(e => e.id === i.id) ? { ...i, collection: 'ashna', single: Math.round(i.price * 0.55 / 50000) * 50000, availability: 'available' }
+    : i.id === ring.id ? { ...i, type: 'انگشتر', category: 'انگشتر', role: 'signature', dims: 'پهنای ۸ میلی‌متر', collection: 'ashna', sizes: [{ v: '52', ready: true }, { v: '56', ready: false }], availability: 'available' } : i) };
 const me = { id: 'u1', phone: '09123456789', name: 'مریم کاظمی', birth: '1375/05/12', email: null };
 const order = { id: 'o' + '0'.repeat(32).slice(1) + '1', code: '481203', status: 'await', times: {}, receipts: [], createdAt: new Date().toISOString(),
   items: [{ productId: ears[0].id, title: ears[0].title, kind: 'single', size: null, qty: 1, price: 1600000, made: false }, { productId: ring.id, title: ring.title, kind: 'pair', size: '56', qty: 1, price: ring.price, made: true }],
@@ -42,7 +42,7 @@ async function check(pg, name) {
 (async () => {
   const b = await chromium.launch(), errors = [];
   const DEV = [['phone-light', devices['iPhone 14'], 'light'], ['phone-dark', devices['iPhone 14'], 'dark'], ['ipad', devices['iPad Pro 11'], 'light'], ['laptop', { viewport: { width: 1366, height: 860 } }, 'light']];
-  for (const [tag, dev, scheme] of DEV) {
+  for (const [tag, dev, scheme] of DEV.filter(d => !process.env.ONLY || process.env.ONLY.split(',').includes(d[0]))) {   // ONLY=phone-light,laptop
     const ctx = await b.newContext({ ...dev, colorScheme: scheme });
     await ctx.route('**/site/data/catalog.json', r => r.fulfill({ json: sample }));
     if (process.env.BRAND) await ctx.route('**/site/data/site.json', r => {
