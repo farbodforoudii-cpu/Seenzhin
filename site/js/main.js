@@ -172,6 +172,23 @@ function driveStory() {
   steps.forEach((el, k) => el.classList.toggle('on', k === on));
 }
 
+function lifeGallery(top) {
+  const life = (B().style || []).filter(x => x && x.photo).slice(0, 3).map(x => ({ src: x.photo, cap: x.caption || '' }));
+  const worn = top.filter(p => p.photos.length).map(p => ({ src: p.photos[p.photos.length > 1 ? 1 : 0], small: p.small[p.photos.length > 1 ? 1 : 0], p }));
+  const mid = life.length ? life : worn.splice(0, 3), sides = worn.slice(0, 10);
+  if (mid.length < 3 || sides.length < 4) return '';
+  const fig = (x, cls = '') => x.p
+    ? `<a class="lg-fig ${cls}" href="#/p/${encodeURIComponent(x.p.id)}">${img(x.small || x.src, x.p.title, 'lg-img')}<span class="lg-cap">${esc(x.p.title)}</span></a>`
+    : `<figure class="lg-fig ${cls}">${img(x.src, x.cap, 'lg-img')}${x.cap ? `<figcaption class="lg-cap">${esc(x.cap)}</figcaption>` : ''}</figure>`;
+  const a = sides.filter((_, i) => i % 2 === 0), c = sides.filter((_, i) => i % 2 === 1);
+  return `<section class="s life"><div class="s-head"><h2>${life.length ? 'در زندگی واقعی' : 'نگاه نزدیک‌تر'}</h2></div>
+    <div class="lg">
+      <div class="lg-col">${a.map(x => fig(x)).join('')}</div>
+      <div class="lg-col lg-mid">${mid.map(x => fig(x, 'mid')).join('')}</div>
+      <div class="lg-col">${c.map(x => fig(x)).join('')}</div>
+    </div></section>`;
+}
+
 function home() {
   const b = B(), cats = categoriesOf(S.items), top = featured(S.items), best = top.find(p => p.photos.length);
   const works = top.slice(0, 8), ash = ashnaOf(), A = b.ashna || {};
@@ -212,9 +229,10 @@ function home() {
       return `<a class="tile" href="${shopHash({ cat: c.slug })}">${p ? photo(p, 0, 'tile-img', true) : `<span class="tile-img nophoto">${mark()}</span>`}<span class="tile-name">${esc(c.name)}</span></a>`; }).join('')}</div></section>`;
   // 6. How it is made: the text stays, the photos change as you scroll (shown even before the photos arrive).
   h += processStory();
-  // 7. In real life: one tall photo and two beside it.
-  const style = (b.style || []).filter(x => x && x.photo).slice(0, 3);
-  if (style.length) h += `<section class="s"><div class="s-head"><h2>در زندگی واقعی</h2></div><div class="mosaic n${style.length}">${style.map(x => `<figure>${img(x.photo, x.caption || '', 'mo-img')}${x.caption ? `<figcaption>${esc(x.caption)}</figcaption>` : ''}</figure>`).join('')}</div></section>`;
+  // 7. In real life (after a 21st.dev sticky gallery): on wide screens the middle column (Servin's «در زندگی واقعی»
+  // photos) stays while the two outer columns of worn pieces scroll past; on phones two plain columns. Pieces link to
+  // their page. Until her photos come, the middle column uses pieces too.
+  h += lifeGallery(top);
   // 8. Made for you.
   h += `<section class="mfy bleed"><div class="mfy-in"><h2>ساخته‌شده برای شما</h2>
       <p>نوع قطعه، سایز، سنگ و جزئیات را خودتان انتخاب کنید.</p><a class="btn primary" href="#/custom">سفارش اختصاصی</a></div></section>`;

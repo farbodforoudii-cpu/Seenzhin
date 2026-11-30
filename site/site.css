@@ -636,3 +636,24 @@ html, body { overflow-x: clip; }
   .story-media { height: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .story-steps li { transition: none; } .story-img { transform: none; } }
+
+/* ---------- «در زندگی واقعی»: middle column stays, the outer ones scroll (decision 37) ---------- */
+.lg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lg-col { display: grid; gap: 10px; align-content: start; }
+.lg-mid { grid-column: 1 / -1; grid-row: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lg-fig { position: relative; display: block; margin: 0; border-radius: var(--r); overflow: hidden; background: var(--well); text-decoration: none; }
+.lg-img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block; transition: transform .8s var(--ease); }
+.lg-cap { position: absolute; inset-inline-start: 12px; bottom: 10px; color: #fff; font-size: .9rem; text-shadow: 0 1px 10px rgb(0 0 0 / .55);
+  opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s var(--ease); }
+.lg-fig.mid .lg-cap, .lg-fig:focus-visible .lg-cap { opacity: 1; transform: none; }
+@media (hover: hover) and (pointer: fine) { a.lg-fig:hover .lg-img { transform: scale(1.04); } a.lg-fig:hover .lg-cap { opacity: 1; transform: none; } }
+@media (max-width: 759px) { .lg-mid .lg-img { aspect-ratio: 3 / 5; } }
+@media (min-width: 760px) {
+  .lg { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .lg-col { gap: 14px; }
+  .lg-mid { grid-column: auto; grid-row: auto; grid-template-columns: none; grid-template-rows: repeat(3, minmax(0, 1fr));
+    position: sticky; top: calc(64px + 14px); height: calc(100svh - 64px - 28px); }
+  .lg-mid .lg-fig { height: 100%; }
+  .lg-mid .lg-img { height: 100%; aspect-ratio: auto; }
+  .lg-col:not(.lg-mid) .lg-img { aspect-ratio: 4 / 5.4; }
+}

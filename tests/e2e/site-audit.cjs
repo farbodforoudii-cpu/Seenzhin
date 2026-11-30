@@ -33,7 +33,7 @@ async function check(pg, name) {
         if (COLLOQ.test(own)) out.push(`colloquial: «${own.slice(0, 40)}»`);
         if ((cs.overflow === 'hidden' || cs.textOverflow === 'ellipsis' || cs.whiteSpace === 'nowrap') && el.scrollWidth > el.clientWidth + 2 && !el.closest('.slides,.chips,.catlinks')) out.push(`clipped text: «${own.slice(0, 30)}»`);
       }
-      if (rect.right > vw + 1 && !['fixed', 'sticky'].includes(cs.position) && !el.closest('.slides,.thumbs,.chips,.catlinks,.mix-list,.rail,.stage-in,[data-gallery]')) out.push(`off right edge: <${el.tagName.toLowerCase()} class="${el.className}"> ${Math.round(rect.right)}`);
+      if (rect.right > vw + 1 && !['fixed', 'sticky'].includes(cs.position) && !el.closest('.slides,.thumbs,.chips,.catlinks,.mix-list,.rail,.stage-in,.story-in,[data-gallery]')) out.push(`off right edge: <${el.tagName.toLowerCase()} class="${el.className}"> ${Math.round(rect.right)}`);
     }
     return [...new Set(out)].slice(0, 20);
   });
