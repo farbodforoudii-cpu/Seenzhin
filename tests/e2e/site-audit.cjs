@@ -62,7 +62,7 @@ async function check(pg, name) {
     const P = [['01-home', '#/'], ['02-shop', '#/shop'], ['03-product-ring', `#/p/${ring.id}`], ['04-product-earring', `#/p/${ears[0].id}`], ['05-collections', '#/collections'], ['06-collection', '#/collection/ashna'],
       ['07-mix', `#/mix?c=ashna&a=${ears[0].id}&b=${ears[1].id}`], ['08-custom', '#/custom'], ['09-saved', '#/saved'], ['10-about', '#/about'], ['11-care', '#/care'], ['12-contact', '#/contact'],
       ['13-account', '#/account'], ['14-cart', '#/cart'], ['15-checkout', '#/checkout'], ['16-order', `#/order/${order.id}`], ['17-notfound', '#/xyz']];
-    for (const [name, hash] of P) {
+    for (const [name, hash] of P.filter(x => !process.env.PAGES || process.env.PAGES.split(',').some(k => x[0].includes(k)))) {   // PAGES=home,custom
       await pg.goto('http://localhost:8771/site/' + hash); await pg.waitForTimeout(name === '01-home' ? 1600 : 900);
       // Full-page shots: load the lazy photos first, so nothing below the fold is an empty box.
       // (Chromium paints lazy photos only once they have been scrolled into view.)

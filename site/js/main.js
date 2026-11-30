@@ -89,7 +89,6 @@ function card(p) {
         ${p.availability === 'made-to-order' ? `<span class="tag">سفارشی</span>` : ''}</span>
       <span class="card-body">
         <span class="card-title">${esc(p.title)}</span>
-        <span class="card-meta">${esc([p.type || p.category, p.material].filter(Boolean).join('، '))}</span>
         <span class="price">${p.price ? shortPrice(p.price) : 'تماس بگیرید'}</span>
       </span>
     </a>
@@ -133,54 +132,48 @@ const firstLine = s => { const m = String(s).match(/^[^.؛!؟]*[.؛!؟]?/); retu
 
 function home() {
   const b = B(), cats = categoriesOf(S.items), top = featured(S.items), best = top.find(p => p.photos.length);
-  const works = top.slice(0, 8);
-  const art = b.hero ? `<div class="hero-art photo">${img(b.hero, b.heroAlt || 'سین‌ژین روی مدل', 'hero-img')}</div>`
-    : best ? `<a class="hero-art photo" href="#/p/${encodeURIComponent(best.id)}" aria-label="${esc(best.title)}">${photo(best, 0, 'hero-img')}</a>`
-    : `<div class="hero-art" aria-hidden="true">${LOGO}</div>`;
-  let h = `<section class="hero">
-      <div class="hero-text">
-        <p class="eyebrow" lang="en" dir="ltr">${esc(S.site.tagline || 'Handcrafted for self & space')}</p>
-        <h1 lang="en" dir="ltr">Objects of personal expression.</h1>
-        <p class="lead">قطعاتی دست‌ساز، برای سلیقه‌ای که از آنِ خودتان است.</p>
-        <div class="actions"><a class="btn primary" href="#/shop">مشاهده و خرید محصولات</a><a class="link" href="#/custom">سفارش اختصاصی</a></div>
+  const works = top.slice(0, 8), ash = ashnaOf(), A = b.ashna || {};
+  // 1–2. One full-bleed photo, the brand line over it, one way in.
+  const heroPic = b.hero ? img(b.hero, b.heroAlt || 'سین‌ژین روی مدل', 'h-img') : best ? photo(best, 0, 'h-img') : '';
+  let h = heroPic ? `<section class="h bleed">
+      <div class="h-media">${heroPic}</div>
+      <div class="h-text">
+        <h1 class="serif" lang="en" dir="ltr">Objects of personal expression.</h1>
+        <p>قطعاتی دست‌ساز، برای سلیقه‌ای که از آنِ خودتان است.</p>
+        <div class="h-actions"><a class="btn light" href="#/shop">مشاهده و خرید محصولات</a><a class="h-link" href="#/custom">سفارش اختصاصی</a></div>
       </div>
-      ${art}
-    </section>
-    <section class="section">
-      <div class="section-head"><h2 class="section-title">محصولات منتخب</h2><a class="link" href="#/shop">همهٔ محصولات</a></div>
-      ${works.length ? grid(works) : empty('هنوز قطعه‌ای روی سایت نیست.')}
-    </section>`;
-  // The signature collection: its story, a photo and the way in.
-  const ash = ashnaOf(), A = b.ashna || {};
+    </section>`
+    : `<section class="hero"><div class="hero-text"><h1 class="serif" lang="en" dir="ltr">Objects of personal expression.</h1>
+      <p class="lead">قطعاتی دست‌ساز، برای سلیقه‌ای که از آنِ خودتان است.</p>
+      <div class="actions"><a class="btn primary" href="#/shop">مشاهده و خرید محصولات</a><a class="link" href="#/custom">سفارش اختصاصی</a></div></div>
+      <div class="hero-art" aria-hidden="true">${LOGO}</div></section>`;
+  // 3. Chosen pieces: photo, name, price. Nothing else.
+  h += `<section class="s"><div class="s-head"><h2>منتخب</h2><a class="link" href="#/shop">همهٔ محصولات</a></div>
+      ${works.length ? `<div class="rail">${works.map(card).join('')}</div>` : empty('هنوز قطعه‌ای روی سایت نیست.')}</section>`;
+  // 4. The signature collection: a large photo and two lines.
   if (ash) {
-    const pic = (A.photos || [])[0], first = S.items.find(p => p.collection === ash.id && p.photos.length);
-    h += `<section class="section feature">
-      <div class="feature-media">${pic ? img(pic, `کالکشن ${ash.name}`, 'feature-img') : first ? photo(first, 0, 'feature-img') : ''}</div>
-      <div class="feature-text"><p class="eyebrow" lang="en" dir="ltr">Signature collection</p><h2>کالکشن ${esc(ash.name)}</h2>
-        <p class="lead">${esc(A.lead || ash.desc || '')}</p>${A.text ? `<p>${esc(A.text)}</p>` : ''}
-        <a class="btn" href="#/collection/${encodeURIComponent(ash.id)}">دیدن کالکشن ${esc(ash.name)}</a></div>
-    </section>`;
+    const pics = (A.photos || []).filter(Boolean), first = S.items.find(p => p.collection === ash.id && p.photos.length);
+    h += `<section class="ash bleed"><a class="ash-in" href="#/collection/${encodeURIComponent(ash.id)}">
+      <span class="ash-media">${pics[0] ? img(pics[0], `کالکشن ${ash.name}`, 'ash-img') : first ? photo(first, 0, 'ash-img') : ''}</span>
+      <span class="ash-text"><b class="ash-name">${esc(ash.name)}</b><span class="ash-lead">${esc(A.lead || ash.desc || '')}</span><span class="link">دیدن کالکشن</span></span></a></section>`;
   }
-  // Categories with a photo each, so choosing is easy.
-  if (cats.length > 1) h += `<section class="section"><h2 class="section-title">دسته‌ها</h2><div class="cats">${cats.map(c => {
+  // 5. Kinds of pieces, as photos.
+  if (cats.length > 1) h += `<section class="s"><div class="s-head"><h2>دسته‌ها</h2></div><div class="rail tiles">${cats.map(c => {
       const p = top.find(x => x.category === c.name && x.photos.length);
-      return `<a class="cat-card" href="${shopHash({ cat: c.slug })}"><span class="cat-media">${p ? photo(p, 0, 'cat-img', true) : mark()}</span><b>${esc(c.name)}</b><small>${faDigits(c.count)} قطعه</small></a>`; }).join('')}</div></section>`;
-  // How it is made (photos from the workshop), then the pieces in real life.
+      return `<a class="tile" href="${shopHash({ cat: c.slug })}">${p ? photo(p, 0, 'tile-img', true) : `<span class="tile-img nophoto">${mark()}</span>`}<span class="tile-name">${esc(c.name)}</span></a>`; }).join('')}</div></section>`;
+  // 6. How it is made: a sequence of photos, one word each.
   const proc = (b.process || []).filter(x => x && x.photo);
-  if (proc.length) h += `<section class="section"><h2 class="section-title">از تور تا نقره</h2><ol class="process">${proc.map(x => `<li>${img(x.photo, x.title || '', 'process-img')}<b>${esc(x.title || '')}</b>${x.text ? `<span>${esc(x.text)}</span>` : ''}</li>`).join('')}</ol></section>`;
-  const style = (b.style || []).filter(x => x && x.photo);
-  if (style.length) h += `<section class="section"><h2 class="section-title">در زندگی واقعی</h2><div class="style">${style.map(x => `<figure>${img(x.photo, x.caption || '', 'style-img')}${x.caption ? `<figcaption>${esc(x.caption)}</figcaption>` : ''}</figure>`).join('')}</div></section>`;
-  h += `<section class="section closing">
-      <p class="eyebrow" lang="en" dir="ltr">Made for You</p>
-      <h2>ساخته‌شده برای شما</h2>
-      <p>نوع قطعه، سایز، سنگ و جزئیات را خودتان انتخاب کنید؛ سین‌ژین آن را با نقره، طلا یا برنز برایتان می‌سازد.</p>
-      <a class="btn" href="#/custom">سفارش اختصاصی</a>
-    </section>`;
-  // The buying experience: only what Servin switched on in the app, plus the packaging photo.
-  const pol = Object.keys(POLICY_NAMES).filter(k => S.policy[k]);
-  if (pol.length || b.packaging) h += `<section class="section experience">${b.packaging ? img(b.packaging, 'بسته‌بندی سین‌ژین', 'pack-img') : ''}
-      <div><h2 class="section-title">خرید، بسته‌بندی و خدمات</h2>
-      <dl class="promises">${pol.map(k => `<div><dt>${POLICY_NAMES[k]}</dt><dd>${esc(firstLine(S.policy[k]))}</dd></div>`).join('')}</dl></div></section>`;
+  if (proc.length) h += `<section class="s"><div class="s-head"><h2>از تور تا نقره</h2></div><ol class="rail steps2">${proc.map((x, i) => `<li>${img(x.photo, x.title || '', 'step-img')}<span><i>${faDigits(i + 1)}</i>${esc(x.title || '')}</span></li>`).join('')}</ol></section>`;
+  // 7. In real life: one tall photo and two beside it.
+  const style = (b.style || []).filter(x => x && x.photo).slice(0, 3);
+  if (style.length) h += `<section class="s"><div class="s-head"><h2>در زندگی واقعی</h2></div><div class="mosaic n${style.length}">${style.map(x => `<figure>${img(x.photo, x.caption || '', 'mo-img')}${x.caption ? `<figcaption>${esc(x.caption)}</figcaption>` : ''}</figure>`).join('')}</div></section>`;
+  // 8. Made for you.
+  h += `<section class="mfy bleed"><div class="mfy-in"><h2>ساخته‌شده برای شما</h2>
+      <p>نوع قطعه، سایز، سنگ و جزئیات را خودتان انتخاب کنید.</p><a class="btn primary" href="#/custom">سفارش اختصاصی</a></div></section>`;
+  // 9. Buying from Seenzhin: only what Servin switched on, one line each.
+  const pol = ['packaging', 'shipping', 'exchange', 'services'].filter(k => S.policy[k]);
+  if (pol.length || b.packaging) h += `<section class="s xp">${b.packaging ? `<div class="xp-media">${img(b.packaging, 'بسته‌بندی سین‌ژین', 'xp-img')}</div>` : ''}
+      <ul class="xp-list">${pol.map(k => `<li><b>${POLICY_NAMES[k]}</b><span>${esc(firstLine(S.policy[k]))}</span></li>`).join('')}</ul></section>`;
   return h;
 }
 
@@ -291,11 +284,11 @@ function collection(id) {
   // Decision 37: the signature collection tells how it is made (lace turned to silver) before the pieces.
   const A = B().ashna || {}, story = c.name.trim() === (A.name || 'آشنا'), proc = (B().process || []).filter(x => x && x.photo), pics = (A.photos || []).filter(Boolean);
   return `${crumbs([['خانه', '#/'], ['کالکشن‌ها', '#/collections'], [c.name]])}
-    <header class="coll-head">${story ? `<p class="eyebrow" lang="en" dir="ltr">Signature collection</p>` : ''}<h1>${story ? `کالکشن ${esc(c.name)}` : esc(c.name)}</h1>
+    <header class="coll-head"><h1>${story ? `کالکشن ${esc(c.name)}` : esc(c.name)}</h1>
       ${story && A.lead ? `<p class="lead">${esc(A.lead)}</p>${A.text ? `<p class="muted">${esc(A.text)}</p>` : ''}` : c.desc ? `<p class="lead">${esc(c.desc)}</p>` : ''}
       ${mixN >= 2 ? `<a class="btn" href="#/mix?c=${encodeURIComponent(c.id)}">جفت خودت را بساز</a>` : ''}</header>
-    ${story && pics.length ? `<div class="style story-photos">${pics.map(src => `<figure>${img(src, `کالکشن ${c.name}`, 'style-img')}</figure>`).join('')}</div>` : ''}
-    ${story && proc.length ? `<section class="section"><h2 class="section-title">از تور تا نقره</h2><ol class="process">${proc.map(x => `<li>${img(x.photo, x.title || '', 'process-img')}<b>${esc(x.title || '')}</b>${x.text ? `<span>${esc(x.text)}</span>` : ''}</li>`).join('')}</ol></section>` : ''}
+    ${story && pics.length ? `<div class="mosaic n${Math.min(pics.length, 3)} story-photos">${pics.slice(0, 3).map(src => `<figure>${img(src, `کالکشن ${c.name}`, 'mo-img')}</figure>`).join('')}</div>` : ''}
+    ${story && proc.length ? `<section class="s"><div class="s-head"><h2>از تور تا نقره</h2></div><ol class="rail steps2">${proc.map((x, i) => `<li>${img(x.photo, x.title || '', 'step-img')}<span><i>${faDigits(i + 1)}</i>${esc(x.title || '')}</span></li>`).join('')}</ol></section>` : ''}
     ${story && list.length ? `<h2 class="section-title coll-buy">قطعه‌های کالکشن</h2>` : ''}
     ${c.status === 'soon' && !list.length ? empty('این کالکشن به‌زودی منتشر می‌شود.', `<a class="btn" href="#/shop">دیدن قطعه‌های موجود</a>`) : list.length ? grid(list) : empty('هنوز قطعه‌ای در این کالکشن نیست.')}`;
 }
@@ -353,8 +346,7 @@ function custom() {
   const err = k => e[k] ? `<p class="err" id="err-${k}">${esc(e[k])}</p>` : '';
   const result = S.form._message;
   return `${crumbs([['خانه', '#/'], ['سفارش اختصاصی']])}
-    <p class="eyebrow" lang="en" dir="ltr">Made for You</p>
-    <h1>ساخته‌شده برای شما</h1>
+    <h1>ساخته‌شده برای شما</h1><p class="serif en-sub" lang="en" dir="ltr">Made for You</p>
     <p class="lead">نوع قطعه، سایز، سنگ و جزئیات دلخواه و حدود بودجه را بگویید؛ سین‌ژین قیمت برآوردی و زمان ساخت را اعلام می‌کند.</p>
     <ol class="steps">
       <li><b>طرح و برآورد</b><span>دربارهٔ طرح، فلز و اندازه گفتگو می‌کنیم و قیمت برآوردی را می‌گوییم.</span></li>
@@ -675,7 +667,7 @@ function focusFirst(sel) { const el = $(`${sel} [aria-invalid="true"], ${sel} .e
 function textPage(title, body) { return `${crumbs([['خانه', '#/'], [title]])}<article class="prose"><h1>${title}</h1>${body}</article>`; }
 // Decision 37: «دنیای سین‌ژین» answers three questions; workshop photos (site.json → brand.about) when they arrive.
 const about = () => { const ph = (B().about || []).filter(Boolean);
-  return `${crumbs([['خانه', '#/'], ['دنیای سین‌ژین']])}<article class="prose world"><p class="eyebrow" lang="en" dir="ltr">The world of SeenZhin</p><h1>دنیای سین‌ژین</h1>
+  return `${crumbs([['خانه', '#/'], ['دنیای سین‌ژین']])}<article class="prose world"><h1>دنیای سین‌ژین</h1><p class="serif en-sub" lang="en" dir="ltr">The world of SeenZhin</p>
   <p class="lead">${esc(S.site.motto || 'seen for vision, zhin for life')}</p>
   <h2>سین‌ژین چرا به وجود آمد؟</h2>
   <p>برای کسی که سلیقهٔ خودش را دارد: نمی‌خواهد شبیه ترندهای زودگذر لباس بپوشد و زیورآلات تکراری بازار راضی‌اش نمی‌کند. سین‌ژین قطعه‌هایی می‌سازد که شخصیت دارند، بی‌آنکه نمایشی باشند؛ برای قرار دوستانه، محیط کار، مهمانی شبانه یا کنار یک لباس ساده.</p>
