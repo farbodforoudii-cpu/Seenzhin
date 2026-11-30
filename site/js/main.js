@@ -129,11 +129,14 @@ function B() {
     packaging: url('packaging')[0] || b.packaging || '' };
 }
 const img = (src, alt = '', cls = '') => src ? `<img class="${cls}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async">` : '';
-const ROLE_RANK = { ashna: 0, signature: 1, regular: 2, '': 3 };
+const ROLE_RANK = { signature: 0, regular: 1, '': 2 };
 const featured = items => [...items].sort((a, b) => ROLE_RANK[a.role || ''] - ROLE_RANK[b.role || ''] || (b.availability === 'available') - (a.availability === 'available') || a.order - b.order);
 // Decision 40 (Servin): Ashna has its own tab. Its pieces: line «Ashna», or in a collection named آشنا.
-const ashnaItems = () => { const c = ashnaOf(); return S.items.filter(p => p.role === 'ashna' || (c && p.collection === c.id)); };
-const ashnaOf = () => { const n = (B().ashna || {}).name || 'آشنا'; return S.collections.find(c => c.status !== 'soon' && c.name.trim() === n) || null; };
+// Decision 41: ASHNA is a collection (id «ashna»); a collection Servin once named «آشنا» counts too.
+const isAshna = c => !!c && (c.id === 'ashna' || /^\s*آشنا\s*$/.test(c.name));
+const ashnaItems = () => S.items.filter(p => isAshna(collOf(p.collection)));
+// «ASHNA | آشنا» → the English part for menus and headings, the Persian part beside it.
+const collParts = c => { const [en, fa] = String(c.name).split('|').map(s => s.trim()); return fa ? { en, fa } : { en: '', fa: en }; };
 const JEWEL = ['انگشتر', 'گوشواره', 'گردنبند', 'دستبند', 'گل‌سینه', 'اکسسوری', 'جواهرات'];
 // «با این ست کنید»: another kind of jewel first (a ring next to earrings), same collection before others, ready before made.
 function styleWith(items, p, n = 4) {
@@ -230,7 +233,7 @@ function home() {
     <section class="intro">
       <p class="intro-line">از لطافت تا ماندگاری.</p>
       <p class="intro-sub">بافت‌هایی الهام‌گرفته از گذشته، در قالب جواهراتی برای امروز.</p>
-      <div class="intro-actions"><a class="btn primary" lang="en" dir="ltr" href="${ashnaItems().length ? '#/ashna' : '#/shop'}">Discover ASHNA</a><a class="link" href="#/custom">سفارش اختصاصی</a></div>
+      <div class="intro-actions"><a class="btn primary" lang="en" dir="ltr" href="#/collection/ashna">Discover ASHNA</a><a class="link" href="#/custom">سفارش اختصاصی</a></div>
     </section>`
     : `<section class="hero"><div class="hero-text"><h1 class="serif" lang="en" dir="ltr">Softness, made permanent.</h1>
       <p class="lead">از لطافت تا ماندگاری. بافت‌هایی الهام‌گرفته از گذشته، در قالب جواهراتی برای امروز.</p>
@@ -241,7 +244,7 @@ function home() {
   // 3. Straight to buying: the Ashna pieces with their prices (all chosen pieces until the collection exists in the app).
   const ashIds = new Set(ashnaItems().map(p => p.id)), ashItems = top.filter(p => ashIds.has(p.id));
   const show = ashItems.length ? ashItems.slice(0, 8) : works;
-  h += `<section class="s"><div class="s-head"><h2${ashItems.length ? ' class="serif" lang="en" dir="ltr"' : ''}>${ashItems.length ? 'Ashna Collection' : 'منتخب'}</h2><a class="link" href="${ashItems.length ? '#/ashna' : '#/shop'}">${ashItems.length ? 'همهٔ قطعه‌های آشنا' : 'همهٔ محصولات'}</a></div>
+  h += `<section class="s"><div class="s-head"><h2${ashItems.length ? ' class="serif" lang="en" dir="ltr"' : ''}>${ashItems.length ? 'ASHNA' : 'منتخب'}</h2><a class="link" href="${ashItems.length ? '#/collection/ashna' : '#/shop'}">${ashItems.length ? 'همهٔ قطعه‌های آشنا' : 'همهٔ محصولات'}</a></div>
       ${show.length ? `<div class="rail">${show.map(card).join('')}</div>` : empty('هنوز قطعه‌ای روی سایت نیست.')}</section>`;
   // 4. The Muse (Servin's references, with their owners' permission): art is why the pieces are different.
   h += muse();
@@ -326,11 +329,11 @@ function product(id) {
         ${askBox(p)}
         <details class="more" open><summary><span>مشخصات</span></summary>
           <dl class="specs">${specs(p).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-          <p class="muted">قیمت به تومان و برای امروز است؛ هزینهٔ ارسال جداست.</p></details>
+          </details>
         <details class="more"><summary><span>ارسال، تعویض و خدمات</span></summary>
           ${['shipping', 'exchange', 'services', 'packaging'].some(k => S.policy[k])
             ? `<dl class="promises">${['shipping', 'exchange', 'services', 'packaging'].filter(k => S.policy[k]).map(k => `<div><dt>${POLICY_NAMES[k]}</dt><dd>${esc(S.policy[k])}</dd></div>`).join('')}</dl>`
-            : `<p>${esc(S.site.shipping || 'ارسال به سراسر ایران. زمان و هزینهٔ ارسال در پیام اعلام می‌شود.')}</p>`}
+            : `<p>${esc(S.site.shipping || 'ارسال به سراسر ایران؛ هزینهٔ ارسال هنگام خرید حساب می‌شود.')}</p>`}
           <p><a class="link" href="#/care">راهنمای نگهداری</a></p></details>
       </div>
     </div>
@@ -340,7 +343,7 @@ function product(id) {
 
 // ---------- buying options, collections, Mix & Match (decision 33) ----------
 const collOf = id => S.collections.find(c => c.id === id) || null;
-function collLink(p) { if (p.role === 'ashna') return `<a class="coll-link" href="#/ashna">از Ashna Collection</a>`; const c = collOf(p.collection); return c ? `<a class="coll-link" href="#/collection/${encodeURIComponent(c.id)}">از کالکشن ${esc(c.name)}</a>` : ''; }
+function collLink(p) { const c = collOf(p.collection); return c ? `<a class="coll-link" href="#/collection/${encodeURIComponent(c.id)}">از مجموعهٔ <span lang="en">${esc(collParts(c).en || collParts(c).fa)}</span></a>` : ''; }
 // Single or pair (earrings with a single price), size (with «ready»), and the preparation time when it applies.
 function optionsPick(p, ch) {
   let h = '';
@@ -364,27 +367,19 @@ function collections() {
   if (!S.collections.length) return `${crumbs([['خانه', '#/'], ['کالکشن‌ها']])}${empty('هنوز کالکشنی منتشر نشده است.', `<a class="btn" href="#/shop">مشاهدهٔ فروشگاه</a>`)}`;
   return `${crumbs([['خانه', '#/'], ['کالکشن‌ها']])}<h1>کالکشن‌ها</h1><div class="colls">${[...live, ...soon].map(card).join('')}</div>`;
 }
-// Decision 40: the Ashna tab — Servin's text, «A Signature in Silver», then every Ashna piece.
-function ashnaPage() {
-  const list = featured(ashnaItems());
-  return `${crumbs([['خانه', '#/'], ['Ashna Collection']])}
-    <header class="coll-head"><h1 class="serif" lang="en">Ashna Collection</h1></header>
-    ${signature()}
-    ${list.length ? `<h2 class="section-title coll-buy">قطعه‌های آشنا</h2>${grid(list)}` : empty('قطعه‌های آشنا به‌زودی روی سایت می‌آیند.', `<a class="btn" href="#/shop">دیدن قطعه‌های موجود</a>`)}`;
-}
+// Decision 41: each collection is a tab — ASHNA, JEWELRY, OBJECTS, then Servin's own. ASHNA also shows
+// «A Signature in Silver» (decision 39) before its pieces.
 function collection(id) {
-  const c = collOf(id); if (!c) return notfound('این کالکشن پیدا نشد.');
-  const list = S.items.filter(x => x.collection === c.id), mixN = mixable(S.items, c.id).length;
-  // Decision 37: the signature collection tells how it is made (lace turned to silver) before the pieces.
-  const A = B().ashna || {}, story = c.name.trim() === (A.name || 'آشنا'), proc = (B().process || []).filter(x => x && x.photo), pics = (A.photos || []).filter(Boolean);
-  return `${crumbs([['خانه', '#/'], ['کالکشن‌ها', '#/collections'], [c.name]])}
-    <header class="coll-head"><h1>${story ? `کالکشن ${esc(c.name)}` : esc(c.name)}</h1>
-      ${story && A.lead ? `<p class="lead">${esc(A.lead)}</p>${A.text ? `<p class="muted">${esc(A.text)}</p>` : ''}` : c.desc ? `<p class="lead">${esc(c.desc)}</p>` : ''}
+  const c = collOf(id) || (id === 'ashna' ? S.collections.find(isAshna) : null); if (!c) return notfound('این مجموعه پیدا نشد.');
+  const ash = isAshna(c), list = featured(S.items.filter(x => x.collection === c.id || (ash && isAshna(collOf(x.collection))))), mixN = mixable(S.items, c.id).length;
+  const { en, fa } = collParts(c);
+  return `${crumbs([['خانه', '#/'], [en || fa]])}
+    <header class="coll-head">${en ? `<h1 class="serif coll-en" lang="en">${esc(en)}</h1>${fa ? `<p class="coll-fa">${esc(fa)}</p>` : ''}` : `<h1>${esc(fa)}</h1>`}
+      ${c.desc ? `<p class="lead">${esc(c.desc)}</p>` : ''}
       ${mixN >= 2 ? `<a class="btn" href="#/mix?c=${encodeURIComponent(c.id)}">جفت خودت را بساز</a>` : ''}</header>
-    ${story && pics.length ? `<div class="mosaic n${Math.min(pics.length, 3)} story-photos">${pics.slice(0, 3).map(src => `<figure>${img(src, `کالکشن ${c.name}`, 'mo-img')}</figure>`).join('')}</div>` : ''}
-    ${story ? signature() : ''}
-    ${story && list.length ? `<h2 class="section-title coll-buy">قطعه‌های کالکشن</h2>` : ''}
-    ${c.status === 'soon' && !list.length ? empty('این کالکشن به‌زودی منتشر می‌شود.', `<a class="btn" href="#/shop">دیدن قطعه‌های موجود</a>`) : list.length ? grid(list) : empty('هنوز قطعه‌ای در این کالکشن نیست.')}`;
+    ${ash ? signature() : ''}
+    ${ash && list.length ? `<h2 class="section-title coll-buy">قطعه‌های آشنا</h2>` : ''}
+    ${c.status === 'soon' && !list.length ? empty('این مجموعه به‌زودی منتشر می‌شود.', `<a class="btn" href="#/shop">دیدن قطعه‌های موجود</a>`) : list.length ? grid(list) : empty('قطعه‌های این مجموعه به‌زودی روی سایت می‌آیند.', `<a class="btn" href="#/shop">دیدن قطعه‌های موجود</a>`)}`;
 }
 // Two different single earrings, one for each ear; the price is the two singles together.
 function mix(q) {
@@ -833,9 +828,9 @@ function render() {
   else if (r.page === 'contact') html = contact();
   else if (r.page === 'preview') html = preview();
   else if (r.page === 'account') html = account();
-  else if (r.page === 'ashna') html = ashnaPage();
+  else if (r.page === 'ashna') { html = collection('ashna'); title = 'ASHNA'; }
   else if (r.page === 'collections') html = collections();
-  else if (r.page === 'collection') { html = collection(r.id); const c = collOf(r.id); title = c ? c.name : 'پیدا نشد'; }
+  else if (r.page === 'collection') { html = collection(r.id); const c = collOf(r.id); title = c ? collParts(c).en || c.name : 'پیدا نشد'; }
   else if (r.page === 'mix') html = mix(r.query);
   else if (r.page === 'cart') html = cartPage();
   else if (r.page === 'checkout') html = checkout();
@@ -844,11 +839,16 @@ function render() {
   else html = notfound();
   if (r.page !== 'product') setProductMeta(null);
   app.innerHTML = (S.preview && r.page !== 'preview' ? `<p class="preview-bar" role="status">پیش‌نمایش با کاتالوگ اپ؛ فقط روی همین صفحه</p>` : '') + html;
-  document.title = title ? `${title} | سین‌ژین` : 'سین‌ژین | جواهر دست‌ساز نقره';
-  const asP = r.page === 'product' && (S.items.find(x => x.id === r.id) || {}).role === 'ashna';
-  document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', a.dataset.nav === r.page || (r.page === 'product' && a.dataset.nav === (asP ? 'ashna' : 'shop')) || (a.dataset.nav === 'collections' && (r.page === 'collection' || r.page === 'mix')) || (a.dataset.nav === 'cart' && r.page === 'checkout') || (a.dataset.nav === 'account' && r.page === 'order')));
-  document.querySelectorAll('[data-navcoll]').forEach(a => { a.hidden = !S.collections.length; });
-  document.querySelectorAll('[data-navashna]').forEach(a => { a.hidden = !ashnaItems().length; });
+  document.title = title ? `${title} | Seenzhin` : 'Seenzhin | جواهر دست‌ساز نقره';
+  const asP = r.page === 'product' && !!collOf((S.items.find(x => x.id === r.id) || {}).collection);
+  document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', a.dataset.nav === r.page || (r.page === 'product' && a.dataset.nav === 'shop' && !asP) || (a.dataset.nav === 'collections' && (r.page === 'collection' || r.page === 'mix')) || (a.dataset.nav === 'cart' && r.page === 'checkout') || (a.dataset.nav === 'account' && r.page === 'order')));
+  // Decision 41: one menu tab per live collection (header and footer), before the other links.
+  const navC = S.collections.filter(c => c.status !== 'soon').map(c => [c, collParts(c)]);
+  const cur = r.page === 'collection' ? r.id : r.page === 'ashna' ? 'ashna' : r.page === 'product' ? (S.items.find(x => x.id === r.id) || {}).collection : '';
+  document.querySelectorAll('[data-navcolls]').forEach(box => {
+    box.parentNode.querySelectorAll('[data-navc]').forEach(a => a.remove());
+    box.insertAdjacentHTML('beforebegin', navC.map(([c, p]) => `<a href="#/collection/${encodeURIComponent(c.id)}" data-navc ${p.en ? 'lang="en"' : ''} ${c.id === cur ? 'aria-current="page"' : ''}>${esc(p.en || p.fa)}</a>`).join(''));
+  });
   const nSaved = S.items.filter(p => S.saved.has(p.id)).length;
   $('#savedCount').textContent = nSaved ? faDigits(nSaved) : '';
   const nCart = cartCount(S.cart), cl = $('.cart-link');

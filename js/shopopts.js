@@ -4,8 +4,18 @@ const FA = '۰۱۲۳۴۵۶۷۸۹';
 const latin = s => String(s ?? '').replace(/[۰-۹]/g, d => FA.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 
 export const DEFAULT_PREP = { min: 10, max: 14 };     // working days, for anything made after the order
-// Product line (decision 40); old sales roles of decision 37 map onto it (same as model.js lineOf).
-const lineOf = r => ({ entry: 'regular', statement: 'signature' })[r] || (['ashna', 'signature', 'regular'].includes(r) ? r : '');
+// Product line (decisions 40–41); old sales roles of decision 37 map onto it (same as model.js lineOf).
+const lineOf = r => ({ entry: 'regular', statement: 'signature' })[r] || (['signature', 'regular'].includes(r) ? r : '');
+// Decision 41 (Servin): three fixed collections; later, pieces with one shared world can get their own named one.
+export const BASE_COLLECTIONS = [
+  { id: 'ashna', name: 'ASHNA | آشنا', desc: 'مجموعه امضادار سین‌ژین با هویت بصری مستقل.', status: 'live' },
+  { id: 'jewelry', name: 'JEWELRY | زیورآلات', desc: 'تمام طراحی‌های مستقل سین‌ژین؛ از انگشتر چشم و اشک گرفته تا گردنبندهای سنگ‌دار. بدون اجبار به داشتن داستان مشترک.', status: 'live' },
+  { id: 'objects', name: 'OBJECTS | اشیا', desc: 'چوب سیگار، مجسمه‌ها و اشیای کاربردی و دکوراتیو.', status: 'live' },
+];
+export const isBaseCollection = id => BASE_COLLECTIONS.some(c => c.id === id);
+// A piece without a chosen collection: jewelry → JEWELRY, everything else → OBJECTS.
+export const autoCollection = p => (p && p.cat === 'jewelry' ? 'jewelry' : 'objects');
+export const collectionFor = (p, st) => (collectionOf(st, p.collection) ? p.collection : collectionOf(st, autoCollection(p)) ? autoCollection(p) : null);
 export const isEarring = p => !!p && p.sub === 'گوشواره';
 
 // A single earring: half of the pair plus 10% for the separate work, rounded to 50,000 toman. Only a suggestion:
@@ -41,8 +51,8 @@ export const collectionOf = (st, id) => ((st && st.collections) || []).find(c =>
 // What the site gets for one product's options (only what is set; nothing about cost).
 export function siteOptions(p, st) {
   const out = {};
-  const c = collectionOf(st, p.collection);
-  if (c) out.collection = c.id;
+  const c = collectionFor(p, st);
+  if (c) out.collection = c;
   if (isEarring(p) && p.single > 0) out.single = Math.round(p.single);
   if (p.sizes && p.sizes.length) out.sizes = p.sizes.map(s => ({ v: String(s.v), ready: !!s.ready }));
   // Decision 40: product line; size only for panels (from width × height). No typed size or clasp.

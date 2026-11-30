@@ -27,7 +27,14 @@ assert.deepEqual(siteExtras({}), { collections: [], prep: DEFAULT_PREP, policy: 
 assert.deepEqual(siteExtras({ brandPhotos: { hero: ['a', 'b'], ashna: ['c', 5, ''], bogus: ['x'] } }).brand, { hero: ['a'], ashna: ['c'] });
 assert.deepEqual(siteExtras({ prep: { min: 9, max: 3 } }).prep, DEFAULT_PREP, 'a broken range falls back to 10–14');
 // Decision 40: product line (old roles mapped); typed size and clasp no longer go out; a panel's size from width × height.
-assert.deepEqual(siteOptions({ sub: 'انگشتر', role: 'ashna', dims: '  ۲ سانتی‌متر ', clasp: 'قفل' }, st), { role: 'ashna' });
+assert.deepEqual(siteOptions({ sub: 'انگشتر', role: 'signature', dims: '  ۲ سانتی‌متر ', clasp: 'قفل' }, st), { role: 'signature' });
+// Decision 41: the three collections; a piece without one goes to JEWELRY or OBJECTS (only when they exist).
+{
+  const { BASE_COLLECTIONS } = await import('../js/shopopts.js');
+  const s2 = { ...st, collections: BASE_COLLECTIONS.map(c => ({ ...c })) };
+  assert.deepEqual([siteOptions({ cat: 'jewelry' }, s2).collection, siteOptions({ cat: 'statue' }, s2).collection, siteOptions({ cat: 'jewelry', collection: 'ashna' }, s2).collection,
+    siteOptions({ cat: 'jewelry', collection: 'gone' }, s2).collection], ['jewelry', 'objects', 'ashna', 'jewelry']);
+}
 assert.deepEqual(siteOptions({ sub: 'انگشتر', role: 'entry' }, st), { role: 'regular' });
 assert.deepEqual(siteOptions({ cat: 'panel', w: 30, h: 40.5, role: 'bogus' }, st), { dims: '۳۰ × ۴۰٫۵ سانتی‌متر' });
 assert.deepEqual(siteExtras({ policy: { shipping: { text: 'پیشتاز', on: true }, exchange: { text: 'هفت روز', on: false }, services: { on: true, text: ' ' } } }).policy, { shipping: 'پیشتاز' });

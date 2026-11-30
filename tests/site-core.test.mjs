@@ -16,7 +16,7 @@ const fromApp = siteCatalog([{ id: 'a', cat: 'jewelry', sub: 'گوشواره', l
 const n0 = normalize({ items: fromApp });
 assert.equal(n0.length, 1);
 assert.deepEqual({ ...n0[0], order: undefined }, { id: 'a', title: 'شکوفه', desc: 'دست‌ساز', category: 'گوشواره', type: 'گوشواره', material: 'نقره',
-  weight: 8, price: 12000000, availability: 'available', photos: ['x.jpg'], small: ['x.jpg'], order: undefined, collection: '', single: null, sizes: [], role: '', dims: '', clasp: '' });
+  weight: 8, price: 12000000, availability: 'available', photos: ['x.jpg'], small: ['x.jpg'], order: undefined, collection: 'jewelry', single: null, sizes: [], role: '', dims: '', clasp: '' });
 
 // The exported file (contract v1): photos as { id, data }, later { id, url }.
 const file = catalogFile(fromApp, { 'x.jpg': 'data:image/jpeg;base64,AAAA' }, new Date('2026-11-28T09:00:00Z'));
@@ -62,8 +62,8 @@ assert.deepEqual(parseRoute('#/ashna'), { page: 'ashna', query: {} });   // deci
 {
   const L = normalize({ items: [
     { id: 'a', title: 'آ', category: 'انگشتر', role: 'statement', dims: '۲ سانتی‌متر', clasp: 'قفل' },
-    { id: 'b', title: 'ب', category: 'برای فضا', type: 'تابلوی نقره', role: 'ashna', w: 30, h: 40 }, { id: 'c', title: 'پ', role: 'x' }] });
-  assert.deepEqual(L.map(p => [p.role, p.dims, p.clasp]), [['signature', '', ''], ['ashna', '۳۰ × ۴۰ سانتی‌متر', ''], ['', '', '']]);
+    { id: 'b', title: 'ب', category: 'برای فضا', type: 'تابلوی نقره', role: 'ashna', w: 30, h: 40 }, { id: 'c', title: 'پ', category: 'برای فضا', role: 'x' }] });
+  assert.deepEqual(L.map(p => [p.role, p.dims, p.clasp, p.collection]), [['signature', '', '', 'jewelry'], ['', '۳۰ × ۴۰ سانتی‌متر', '', 'ashna'], ['', '', '', 'objects']]);
 }
 
 assert.deepEqual(categoriesOf(items).map(c => [c.slug, c.count]), [['rings', 1], ['earrings', 1], ['space', 2]]);
@@ -153,7 +153,7 @@ console.log('site core ok');
   assert.ok(h.includes('<meta property="og:image" content="https://example.org/site/img/p/1.jpg">'));
   assert.ok(h.includes('<meta property="og:url" content="https://example.org/site/p/ab-1.html">'));
   assert.ok(h.includes('<meta property="og:type" content="product">'));
-  assert.ok(h.includes('<title>انگشتر &lt;b&gt;&quot;$&amp;&quot;&lt;/b&gt; — انگشتر، نقرهٔ ۹۲۵ | سین‌ژین</title>'));
+  assert.ok(h.includes('<title>انگشتر &lt;b&gt;&quot;$&amp;&quot;&lt;/b&gt; — انگشتر، نقرهٔ ۹۲۵ | Seenzhin</title>'));
   assert.ok(!h.includes('<b>"'), 'title must be escaped everywhere');
   assert.ok(h.includes('<body data-product="ab-1">'));
   assert.ok(h.includes('href="p/ab-1.html#app"'), 'skip link stays on the page despite <base>');
@@ -189,7 +189,7 @@ console.log('site core ok');
 }
 {
   // Decision 33: options, collections, Mix & Match.
-  const { normalize, extrasOf, choiceOf, mixable, mixTotal, mixMessage, parseRoute, prepText, orderMessage, productRequest } = await import('../site/js/catalog.js');
+  const { normalize, extrasOf, BASE_COLLECTIONS, choiceOf, mixable, mixTotal, mixMessage, parseRoute, prepText, orderMessage, productRequest } = await import('../site/js/catalog.js');
   const items = normalize({ app: 'seenzhin', kind: 'catalog', v: 1, items: [
     { id: 'e1', title: 'نسیم', type: 'گوشواره', price: 11000000, single: 6050000, collection: 'ashna', availability: 'available', photos: [] },
     { id: 'e2', title: 'باران', type: 'گوشواره', price: 9000000, single: 5000000, collection: 'ashna', availability: 'made-to-order', photos: [] },
@@ -200,7 +200,10 @@ console.log('site core ok');
   assert.deepEqual(items[3].sizes, [{ v: '52', ready: true }, { v: '56', ready: false }], 'empty sizes dropped');
   assert.equal(items[4].single, null); assert.deepEqual(items[4].sizes, []);
   assert.deepEqual(extrasOf({ collections: [{ id: 'ashna', name: ' آشنا ', status: 'x' }, { name: 'بی‌شناسه' }], prep: { min: 0 } }),
-    { collections: [{ id: 'ashna', name: 'آشنا', desc: '', status: 'live' }], prep: { min: 10, max: 14 }, policy: {}, brand: {} });
+    { collections: [{ id: 'ashna', name: 'آشنا', desc: '', status: 'live' }, ...BASE_COLLECTIONS.slice(1)], prep: { min: 10, max: 14 }, policy: {}, brand: {} });
+  // Decision 41: the three collections always exist, first and in order; Servin's own come after.
+  assert.deepEqual(extrasOf({ collections: [{ id: 'c1', name: 'باغ' }, { id: 'objects', name: 'OBJECTS | اشیا', desc: 'x' }] }).collections.map(c => c.id + ':' + c.desc.slice(0, 1)),
+    ['ashna:م', 'jewelry:ت', 'objects:x', 'c1:']);
   assert.deepEqual(extrasOf({ brand: { hero: [{ id: 'h', url: 'img/b/h.jpg', small: 'img/b/h-s.jpg' }, { id: 'x', url: 'javascript:1' }], Bad: [{ url: 'img/b/z.jpg' }] } }).brand,
     { hero: [{ url: 'img/b/h.jpg', small: 'img/b/h-s.jpg' }] });
   // Decision 37: only known policy texts, trimmed; empty or foreign keys are dropped.

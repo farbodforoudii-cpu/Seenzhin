@@ -10,14 +10,14 @@ import { totals, nextNumber, noFa, STATUS_NAME, renderInvoice } from './invoice.
 import { sync } from './sync.js';
 import { pushState, pushOn, pushOff, pushTest, isIOS } from './push.js';
 import { siteMissing, siteCatalog, catalogFile, siteDemand, siteFunnel } from './site.js';
-import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing, POLICY_PARTS, BRAND_SLOTS, BRAND_TIPS, siteBrand } from './shopopts.js';
+import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, BASE_COLLECTIONS, isBaseCollection, autoCollection, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing, POLICY_PARTS, BRAND_SLOTS, BRAND_TIPS, siteBrand } from './shopopts.js';
 import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch } from './requests.js';
 import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, metalBought, recurringDue } from './money.js';
 import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts, trackToken, trackUrl, trackMessage } from './orders.js';
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۴۴';
+const APP_VERSION = '۴۵';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -195,10 +195,21 @@ async function renameSubs() {
 }
 
 // Decision 40: old sales roles become product lines (شروع → Regular، شاخص → Signature؛ امضا stays Signature).
+// Decision 41: the three collections exist; the line «Ashna» and a collection named «آشنا» become the ASHNA collection.
 async function oldRoles() {
-  const now = Date.now(), moved = S.products.filter(p => OLD_ROLE[p.role]);
-  for (const p of moved) { p.role = OLD_ROLE[p.role]; p.updatedAt = now; }
-  if (moved.length) await db.putMany('products', moved);
+  const now = Date.now(), cols = (S.settings.collections ||= []), changed = new Set();
+  const oldAshna = cols.filter(c => c.id !== 'ashna' && /^\s*آشنا\s*$/.test(c.name)).map(c => c.id);
+  let st = false;
+  if (oldAshna.length) { S.settings.collections = cols.filter(c => !oldAshna.includes(c.id)); st = true; }
+  for (const b of [...BASE_COLLECTIONS].reverse()) if (!collectionOf(S.settings, b.id)) { S.settings.collections.unshift({ ...b }); st = true; }
+  for (const p of S.products) {
+    if (OLD_ROLE[p.role]) { p.role = OLD_ROLE[p.role]; changed.add(p); }
+    if (p.role === 'ashna') { p.role = ''; p.collection = 'ashna'; changed.add(p); }
+    if (oldAshna.includes(p.collection)) { p.collection = 'ashna'; changed.add(p); }
+  }
+  for (const p of changed) p.updatedAt = now;
+  if (changed.size) await db.putMany('products', [...changed]);
+  if (st) await saveSettings();
 }
 // Decision 37 (Farbod): everything Servin adds goes on the site. Once per account, every product is put on the site;
 // new products start on the site (the switch still hides one). Both phones may run it: the result is the same.
@@ -1317,8 +1328,8 @@ function optionsBox(d, r) {
   const cols = S.settings.collections || [];
   const pair = d.finalPrice || (r.complete ? r.final : null), sug = singleSuggest(pair);
   let h = `<div class="stitle">گزینه‌های خرید در سایت</div><div class="group">
-    <label class="cell"><span class="c-main"><b>مجموعه</b><small>${cols.length ? 'صفحهٔ مجموعه‌ها در سایت' : 'مجموعه‌ها را در تنظیمات بسازید'}</small></span>
-      <select class="bare" data-pcoll><option value="">بدون مجموعه</option>${cols.map(c => `<option value="${esc(c.id)}" ${d.collection === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>`;
+    <label class="cell"><span class="c-main"><b>مجموعه</b><small>${esc((collectionOf(S.settings, d.collection) || collectionOf(S.settings, autoCollection(d)) || {}).desc || 'تب این قطعه در سایت')}</small></span>
+      <select class="bare" data-pcoll dir="ltr"><option value="">${esc(((collectionOf(S.settings, autoCollection(d)) || {}).name || '').split('|')[0].trim() || '—')} (خودکار)</option>${cols.map(c => `<option value="${esc(c.id)}" ${d.collection === c.id ? 'selected' : ''}>${esc(c.name.split('|')[0].trim())}</option>`).join('')}</select></label>`;
   if (isEarring(d)) h += `<label class="cell"><span class="c-main"><b>قیمت لنگهٔ تک</b><small>${sug ? say(`پیشنهاد: ${plain(sug)} تومان (نصف جفت + ۱۰٪ برای کار جدا)`) : 'خالی = فقط جفت فروخته می‌شود'}</small></span>
       <input class="bare" data-num="single" inputmode="numeric" placeholder="—" value="${d.single ? fmt(d.single) : ''}"><em class="u">تومان</em></label>
     ${sug && d.single !== sug ? `<button class="cell sub" data-usesingle="${sug}"><span class="sec">${say(`همان پیشنهاد: ${plain(sug)} تومان`)}</span></button>` : ''}`;
@@ -1328,11 +1339,11 @@ function optionsBox(d, r) {
     ${sz.length ? `<div class="cell col"><span class="sec">آماده کدام است؟ بقیه «ساخته می‌شود» و زمان آماده‌سازی می‌گیرند.</span>
       <div class="chips wrap">${sz.map(s => `<button class="chip ${s.ready ? 'on' : ''}" data-sizeready="${esc(s.v)}" aria-pressed="${s.ready}"><span>${esc(faDigits(s.v))}، ${s.ready ? 'آماده' : 'ساخته می‌شود'}</span></button>`).join('')}</div></div>` : ''}
   </div>`;
-  // Decision 40 (Servin): the product line — Ashna, Signature or Regular; never changes the price. No size or clasp
+  // Decision 40 (Servin): the product line — Signature or Regular (Ashna is a collection, decision 41); never changes the price. No size or clasp
   // fields: the photos (alone and worn) show the size, and the description says the rest.
   const line = lineOf(d.role), R = ROLES.find(x => x.id === line);
   h += `<div class="group">
-    <label class="cell"><span class="c-main"><b>خط محصول</b><small>${R ? say(R.hint) : 'Ashna، Signature یا Regular؛ به قیمت دست نمی‌زند'}</small></span>
+    <label class="cell"><span class="c-main"><b>خط محصول</b><small>${R ? say(R.hint) : 'Signature یا Regular؛ به قیمت دست نمی‌زند'}</small></span>
       <select class="bare" data-pfield="role" dir="ltr"><option value="">—</option>${ROLES.map(x => `<option value="${x.id}" ${line === x.id ? 'selected' : ''}>${x.name}</option>`).join('')}</select></label>
   </div>`;
   return h;
@@ -1351,15 +1362,15 @@ function policyBox() {
 // Settings: collections (name, short text, live or «به‌زودی») and the preparation time shown before payment.
 function collectionsBox() {
   const cols = S.settings.collections || [], prep = S.settings.prep || DEFAULT_PREP;
-  const used = id => S.products.filter(p => p.collection === id).length;
+  const used = id => S.products.filter(p => (p.collection && collectionOf(S.settings, p.collection) ? p.collection : autoCollection(p)) === id).length;
   return `<div class="stitle">مجموعه‌ها و زمان آماده‌سازی</div><div class="group enter">
     ${cols.map(c => `<div class="cell col coll">
       <span class="c-main"><input class="bare txt b" data-colname="${esc(c.id)}" value="${esc(c.name)}" aria-label="نام مجموعه"><small>${faDigits(used(c.id))} اثر</small></span>
       <textarea class="bare txt" data-coldesc="${esc(c.id)}" rows="2" placeholder="دو خط معرفی مجموعه">${esc(c.desc || '')}</textarea>
-      <div class="seg"><button class="${c.status !== 'soon' ? 'on' : ''}" data-colstatus="${esc(c.id)}" data-val="live">منتشرشده</button><button class="${c.status === 'soon' ? 'on' : ''}" data-colstatus="${esc(c.id)}" data-val="soon">به‌زودی</button><button class="danger" data-coldel="${esc(c.id)}">حذف</button></div></div>`).join('')}
+      ${isBaseCollection(c.id) ? '' : `<div class="seg"><button class="${c.status !== 'soon' ? 'on' : ''}" data-colstatus="${esc(c.id)}" data-val="live">منتشرشده</button><button class="${c.status === 'soon' ? 'on' : ''}" data-colstatus="${esc(c.id)}" data-val="soon">به‌زودی</button><button class="danger" data-coldel="${esc(c.id)}">حذف</button></div>`}</div>`).join('')}
     <button class="cell" data-colnew><span>مجموعهٔ تازه</span>${svg('plus')}</button>
     ${numCell('prep:min', 'آماده‌سازی، از', 'روز کاری', prep.min)}${numCell('prep:max', 'تا', 'روز کاری', prep.max)}</div>
-    <p class="foot">برای هر اثر، مجموعه را در صفحهٔ خودش انتخاب کنید. زمان آماده‌سازی پیش از پرداخت برای اثرهای سفارشی و سایزهای آماده‌نشده نشان داده می‌شود.</p>`;
+    <p class="foot">سه مجموعهٔ اصلی ثابت‌اند و هر کدام یک تب سایت است. هر وقت چند طراحی یک جهان مشترک پیدا کردند، «مجموعهٔ تازه» بسازید. اثری که مجموعه ندارد خودکار در JEWELRY (جواهر) یا OBJECTS (بقیه) می‌آید. زمان آماده‌سازی پیش از پرداخت برای اثرهای سفارشی و سایزهای آماده‌نشده نشان داده می‌شود.</p>`;
 }
 // Paying on the site (decision 34): card-to-card. These details are shown to a customer only after they place an
 // order; the site takes orders only while the switch is on and everything below is filled.

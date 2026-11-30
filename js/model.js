@@ -20,10 +20,9 @@ export const CATEGORIES = [
 export const SUB_ALIAS = { 'سنجاق': 'گل‌سینه' };
 export const subOf = p => (p && p.sub && SUB_ALIAS[p.sub]) || (p && p.sub) || null;
 
-// Product line (decision 40, Servin; was «sales role» in decision 37): it never changes the price.
-// Ashna pieces get their own tab on the site («Ashna Collection»).
+// Product line (decisions 40–41, Servin; was «sales role» in decision 37): it never changes the price. Ashna is a
+// collection now (decision 41), not a line.
 export const ROLES = [
-  { id: 'ashna', name: 'Ashna', hint: 'کالکشن آشنا؛ روی سایت در تب جدای «Ashna Collection»' },
   { id: 'signature', name: 'Signature', hint: 'قطعه‌های امضادار و هویت‌ساز سین‌ژین' },
   { id: 'regular', name: 'Regular', hint: 'قطعه‌های همیشگی فروشگاه' },
 ];
@@ -196,7 +195,7 @@ export function launchSteps(settings, products) {
   return [
     { id: 'policy', who: 'سروین', text: 'متن ارسال، تعویض و خدمات را بخوانید و هر کدام را روشن یا خاموش کنید', done: pol === LAUNCH_POLICY.length,
       left: LAUNCH_POLICY.length - pol, unit: 'بخش', act: 'settings' },
-    { id: 'roles', who: 'سروین', text: 'برای قطعه‌های روی سایت «خط محصول» را انتخاب کنید: Ashna، Signature یا Regular', done: !!site.length && !noRole.length, left: noRole.length, unit: 'قطعه',
+    { id: 'roles', who: 'سروین', text: 'برای قطعه‌های روی سایت «خط محصول» را انتخاب کنید: Signature یا Regular', done: !!site.length && !noRole.length, left: noRole.length, unit: 'قطعه',
       act: noRole.length ? 'edit:' + noRole[0].id : 'home' },
     { id: 'photos', who: 'سروین', text: 'عکس‌های برند سایت را در اپ بگذارید', done: !photoLeft, left: photoLeft, unit: 'عکس', act: 'brand' },
     { id: 'pay', who: 'سروین', text: 'کارت، شبا و دو هزینهٔ ارسال را وارد کنید و فروش در سایت را روشن کنید', done: !!(settings && settings.shop && settings.shop.open), act: 'settings' },

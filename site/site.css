@@ -690,3 +690,6 @@ html, body { overflow-x: clip; }
 @media (min-width: 760px) { .muse-grid .muse-fig { margin: 0 0 16px; break-inside: avoid; } }
 .muse-img { width: 100%; height: auto; display: block; border-radius: var(--r); background: var(--well); }
 .coll-head + .sig { padding-top: 8px; }
+/* Decision 41: a collection's name in two parts, «ASHNA» and «آشنا» */
+.coll-en { margin: 0; letter-spacing: .06em; }
+.coll-fa { margin: 4px 0 0; color: var(--gold); font-size: 1.15rem; }

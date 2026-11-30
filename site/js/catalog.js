@@ -92,25 +92,37 @@ export function normalize(raw) {
       // Small copies for cards and thumbnails (same order); the full photo when there is no small one.
       small: (Array.isArray(p.photos) ? p.photos : []).filter(ph => okSrc(photoSrc(ph))).map(ph => (ph && typeof ph === 'object' && okSrc(ph.small) ? ph.small : photoSrc(ph))),
       order: i,
-      // Buying options (decision 33): collection, single earring price, sizes with «ready».
-      collection: p.collection ? String(p.collection) : '',
+      // Buying options (decision 33): collection, single earring price, sizes with «ready». Decision 41: the line
+      // «Ashna» is the ASHNA collection; a piece without one goes to JEWELRY or OBJECTS by its kind.
+      collection: p.collection ? String(p.collection) : p.role === 'ashna' ? 'ashna'
+        : ['برای فضا', ...OLD_SPACE].includes(String(p.category || '').trim()) ? 'objects' : 'jewelry',
       single: Number(p.single) > 0 ? Math.round(Number(p.single)) : null,
       sizes: (Array.isArray(p.sizes) ? p.sizes : []).filter(z => z && String(z.v ?? '').trim()).slice(0, 20).map(z => ({ v: String(z.v).trim().slice(0, 12), ready: !!z.ready })),
       // Decision 40: product line (Ashna pieces have their own tab); old sales roles map onto it. Size only for
       // panels (width × height); typed sizes and clasps are no longer shown (Servin: the photos and text say it).
-      role: ({ entry: 'regular', statement: 'signature' })[p.role] || (['ashna', 'signature', 'regular'].includes(p.role) ? p.role : ''),
+      role: ({ entry: 'regular', statement: 'signature' })[p.role] || (['signature', 'regular'].includes(p.role) ? p.role : ''),
       dims: Number(p.w) > 0 && Number(p.h) > 0 ? `${faDigits(String(p.w).replace('.', '٫'))} × ${faDigits(String(p.h).replace('.', '٫'))} سانتی‌متر`
         : ['برای فضا', ...OLD_SPACE].includes(String(p.category || '').trim()) ? String(p.dims || '').trim().slice(0, 60) : '',
       clasp: '',
     }));
 }
 
+// Decision 41 (Servin): the three collections the site always has (the app's own texts win when it sends them).
+export const BASE_COLLECTIONS = [
+  { id: 'ashna', name: 'ASHNA | آشنا', desc: 'مجموعه امضادار سین‌ژین با هویت بصری مستقل.', status: 'live' },
+  { id: 'jewelry', name: 'JEWELRY | زیورآلات', desc: 'تمام طراحی‌های مستقل سین‌ژین؛ از انگشتر چشم و اشک گرفته تا گردنبندهای سنگ‌دار. بدون اجبار به داشتن داستان مشترک.', status: 'live' },
+  { id: 'objects', name: 'OBJECTS | اشیا', desc: 'چوب سیگار، مجسمه‌ها و اشیای کاربردی و دکوراتیو.', status: 'live' },
+];
 export const POLICY_KEYS = ['shipping', 'exchange', 'services', 'packaging'];
 // Site-wide parts of the catalog (decision 33): collections and the preparation time (working days).
+const rank = id => { const i = BASE_COLLECTIONS.findIndex(c => c.id === id); return i < 0 ? 9 : i; };
 export function extrasOf(raw) {
   const r = raw && !Array.isArray(raw) ? raw : {};
   const collections = (Array.isArray(r.collections) ? r.collections : []).filter(c => c && c.id && String(c.name || '').trim())
     .map(c => ({ id: String(c.id), name: String(c.name).trim(), desc: String(c.desc || '').trim(), status: c.status === 'soon' ? 'soon' : 'live' }));
+  for (const b of [...BASE_COLLECTIONS].reverse()) if (!collections.some(c => c.id === b.id)) collections.unshift({ ...b });
+  // The three first, in their order; then Servin's own named collections.
+  collections.sort((a, b) => rank(a.id) - rank(b.id));
   const min = Number(r.prep && r.prep.min), max = Number(r.prep && r.prep.max);
   // Decision 37: shipping, exchange, services and packaging texts Servin switched on (absent = not promised).
   const policy = {};
@@ -306,7 +318,7 @@ export function productPage(tpl, p, base) {
   const abs = u => base ? new URL(u, base).href : u;
   const url = abs(pageFile(p.id));
   const kind = [p.type || p.category, p.material === 'نقره' ? 'نقرهٔ ۹۲۵' : p.material].filter(Boolean).join('، ');
-  const title = `${p.title}${kind ? ' — ' + kind : ''} | سین‌ژین`;
+  const title = `${p.title}${kind ? ' — ' + kind : ''} | Seenzhin`;
   const desc = (p.desc || `${p.title}${kind ? '، ' + kind : ''}؛ دست‌ساز سین‌ژین. ${AVAIL[p.availability].hint}.`).replace(/\s+/g, ' ').slice(0, 160);
   const img = p.photos[0] ? abs(p.photos[0]) : abs('img/logo-sun.png');
   const ld = { '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.desc || undefined,

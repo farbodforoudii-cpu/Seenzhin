@@ -8,7 +8,7 @@
  "tagline": "HANDCRAFTED FOR SELF & SPACE",
  "motto": "seen for vision, zhin for life",
  "care": "دور از رطوبت و عطر نگه دارید.",
- "shipping": "ارسال به سراسر ایران. زمان و هزینهٔ ارسال در پیام اعلام می‌شود.",
+ "shipping": "ارسال به سراسر ایران؛ هزینهٔ ارسال هنگام خرید حساب می‌شود.",
  "requests": {
   "_note": "Requests from the site's forms go here (contract §2, decision 26). Empty url = message only.",
   "url": "https://kqldulgljqrpwrndiwgc.supabase.co/rest/v1/rpc/seenzhin_site_request",
