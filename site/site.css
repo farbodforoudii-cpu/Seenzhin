@@ -608,3 +608,31 @@ html, body { overflow-x: clip; }
 .intro { display: grid; justify-items: center; gap: 22px; text-align: center; padding: clamp(48px, 8vw, 96px) 0 0; }
 .intro-line { margin: 0; font-size: clamp(1.2rem, 1rem + 1vw, 1.7rem); font-weight: 300; max-width: 24ch; text-wrap: balance; }
 .intro-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px 26px; }
+
+/* ---------- «از تور تا نقره»: text stays, photos open like a curtain (decision 37) ---------- */
+.story { --n: 4; position: relative; height: calc(var(--n) * 80svh); margin-top: clamp(64px, 10vw, 128px); background: var(--sand); }
+@media (prefers-reduced-motion: reduce) { .story { height: calc(var(--n) * 60svh); } }
+@media (prefers-color-scheme: dark) { .story { background: var(--well); } }
+.story-in { position: sticky; top: calc(64px + env(safe-area-inset-top)); height: calc(100svh - 64px - env(safe-area-inset-top)); overflow: hidden;
+  display: grid; grid-template-rows: 56% 1fr; max-width: calc(var(--maxw) + 2 * var(--gut)); margin-inline: auto; }
+.story-media { position: relative; overflow: hidden; }
+.story-pic { position: absolute; inset: 0; margin: 0; clip-path: inset(0 0 calc((1 - var(--o, 1)) * 100%) 0); }
+.story-img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(calc(1.12 - .12 * var(--o, 1))); }
+.story-ph { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--sand) 70%, var(--paper)); }
+.story-ph b { font-size: clamp(6rem, 4rem + 10vw, 12rem); color: var(--gold-wire); opacity: .55; line-height: 1; }
+.story-pic:nth-child(even) .story-ph { background: color-mix(in srgb, var(--sand) 45%, var(--paper)); }
+.story-text { padding: 22px var(--gut) 18px; display: grid; align-content: start; gap: 10px; }
+.story-h { font-size: clamp(1.3rem, 1.1rem + 1vw, 2rem); font-weight: 300; }
+.story-steps { list-style: none; margin: 0; padding: 0; display: grid; }
+.story-steps li { grid-area: 1 / 1; display: grid; gap: 6px; align-content: start; opacity: 0; transform: translateY(12px);
+  transition: opacity .45s var(--ease), transform .45s var(--ease); }
+.story-steps li.on { opacity: 1; transform: none; }
+.story-n { color: var(--gold); font-size: .9rem; }
+.story-steps b { font-size: clamp(1.7rem, 1.2rem + 2.4vw, 3rem); font-weight: 200; line-height: 1.2; }
+.story-steps p { margin: 0; color: var(--muted); max-width: 34ch; }
+@media (min-width: 760px) {
+  .story-in { grid-template-rows: none; grid-template-columns: 1fr 1.15fr; }
+  .story-text { align-content: center; padding: 0 clamp(32px, 5vw, 80px); gap: 18px; }
+  .story-media { height: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .story-steps li { transition: none; } .story-img { transform: none; } }

@@ -141,6 +141,37 @@ function styleWith(items, p, n = 4) {
 const POLICY_NAMES = { packaging: 'بسته‌بندی', shipping: 'ارسال', exchange: 'تعویض و بازگشت', services: 'خدمات پس از خرید' };
 const firstLine = s => { const m = String(s).match(/^[^.؛!؟]*[.؛!؟]?/); return (m ? m[0] : String(s)).trim(); };
 
+// «از تور تا نقره» (decision 37, after a 21st.dev sticky-content idea): the steps' text on one side, the photos on the
+// other; scrolling changes the step and the next photo opens over the last one like a curtain. A step whose photo has
+// not been added in the app yet shows its number on a sand panel; the photo replaces it by itself when it comes.
+function processStory() {
+  const P = (B().process || []).filter(x => x && x.title);
+  if (!P.length) return '';
+  return `<section class="story bleed" data-story style="--n:${P.length}">
+    <div class="story-in">
+      <div class="story-media">${P.map((x, i) => `<figure class="story-pic" data-k="${i}" style="z-index:${i + 1}">${x.photo ? img(x.photo, x.title, 'story-img')
+        : `<span class="story-ph" aria-hidden="true"><b class="serif">${faDigits(i + 1)}</b></span>`}</figure>`).join('')}</div>
+      <div class="story-text">
+        <h2 class="story-h">از تور تا نقره</h2>
+        <ol class="story-steps">${P.map((x, i) => `<li class="${i ? '' : 'on'}" data-k="${i}"><span class="story-n">${faDigits(i + 1)} از ${faDigits(P.length)}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ''}</li>`).join('')}</ol>
+      </div>
+    </div>
+  </section>`;
+}
+// Scroll → step: s goes 0 … n−1 over the section; photo k opens as s passes k−1 → k; the nearest step's text shows.
+function driveStory() {
+  const st = $('[data-story]'); if (!st) return;
+  const pics = st.querySelectorAll('.story-pic'), steps = st.querySelectorAll('.story-steps li'), n = pics.length;
+  const inner = st.firstElementChild, top = parseFloat(getComputedStyle(inner).top) || 0;
+  const r = st.getBoundingClientRect(), run = Math.max(1, r.height - inner.clientHeight);
+  const s = Math.min(1, Math.max(0, (top - r.top) / run)) * (n - 1);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  pics.forEach((el, k) => { const o = k ? Math.min(1, Math.max(0, s - (k - 1))) : 1;
+    el.style.setProperty('--o', still ? (Math.round(s) >= k ? 1 : 0) : o.toFixed(4)); });
+  const on = Math.min(n - 1, Math.round(s));
+  steps.forEach((el, k) => el.classList.toggle('on', k === on));
+}
+
 function home() {
   const b = B(), cats = categoriesOf(S.items), top = featured(S.items), best = top.find(p => p.photos.length);
   const works = top.slice(0, 8), ash = ashnaOf(), A = b.ashna || {};
@@ -179,9 +210,8 @@ function home() {
   if (cats.length > 1) h += `<section class="s"><div class="s-head"><h2>دسته‌ها</h2></div><div class="rail tiles">${cats.map(c => {
       const p = top.find(x => x.category === c.name && x.photos.length);
       return `<a class="tile" href="${shopHash({ cat: c.slug })}">${p ? photo(p, 0, 'tile-img', true) : `<span class="tile-img nophoto">${mark()}</span>`}<span class="tile-name">${esc(c.name)}</span></a>`; }).join('')}</div></section>`;
-  // 6. How it is made: a sequence of photos, one word each.
-  const proc = (b.process || []).filter(x => x && x.photo);
-  if (proc.length) h += `<section class="s"><div class="s-head"><h2>از تور تا نقره</h2></div><ol class="rail steps2">${proc.map((x, i) => `<li>${img(x.photo, x.title || '', 'step-img')}<span><i>${faDigits(i + 1)}</i>${esc(x.title || '')}</span></li>`).join('')}</ol></section>`;
+  // 6. How it is made: the text stays, the photos change as you scroll (shown even before the photos arrive).
+  h += processStory();
   // 7. In real life: one tall photo and two beside it.
   const style = (b.style || []).filter(x => x && x.photo).slice(0, 3);
   if (style.length) h += `<section class="s"><div class="s-head"><h2>در زندگی واقعی</h2></div><div class="mosaic n${style.length}">${style.map(x => `<figure>${img(x.photo, x.caption || '', 'mo-img')}${x.caption ? `<figcaption>${esc(x.caption)}</figcaption>` : ''}</figure>`).join('')}</div></section>`;
@@ -306,7 +336,7 @@ function collection(id) {
       ${story && A.lead ? `<p class="lead">${esc(A.lead)}</p>${A.text ? `<p class="muted">${esc(A.text)}</p>` : ''}` : c.desc ? `<p class="lead">${esc(c.desc)}</p>` : ''}
       ${mixN >= 2 ? `<a class="btn" href="#/mix?c=${encodeURIComponent(c.id)}">جفت خودت را بساز</a>` : ''}</header>
     ${story && pics.length ? `<div class="mosaic n${Math.min(pics.length, 3)} story-photos">${pics.slice(0, 3).map(src => `<figure>${img(src, `کالکشن ${c.name}`, 'mo-img')}</figure>`).join('')}</div>` : ''}
-    ${story && proc.length ? `<section class="s"><div class="s-head"><h2>از تور تا نقره</h2></div><ol class="rail steps2">${proc.map((x, i) => `<li>${img(x.photo, x.title || '', 'step-img')}<span><i>${faDigits(i + 1)}</i>${esc(x.title || '')}</span></li>`).join('')}</ol></section>` : ''}
+    ${story ? processStory() : ''}
     ${story && list.length ? `<h2 class="section-title coll-buy">قطعه‌های کالکشن</h2>` : ''}
     ${c.status === 'soon' && !list.length ? empty('این کالکشن به‌زودی منتشر می‌شود.', `<a class="btn" href="#/shop">دیدن قطعه‌های موجود</a>`) : list.length ? grid(list) : empty('هنوز قطعه‌ای در این کالکشن نیست.')}`;
 }
@@ -779,6 +809,7 @@ function setProductMeta(p) {
 let stageRaf = 0;
 function driveStage() {
   stageRaf = 0;
+  driveStory();
   const st = $('[data-stage]'); if (!st) return;
   const vw = document.documentElement.clientWidth, inner = st.firstElementChild, vh = inner ? inner.clientHeight : innerHeight;
   const fw = Math.min(vw * (vw < 760 ? 0.82 : 0.62), 940), fh = Math.min(vw < 760 ? fw * 1.12 : fw * 0.62, vh * (vw < 760 ? 0.5 : 0.56));
