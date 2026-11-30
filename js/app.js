@@ -17,7 +17,7 @@ import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPric
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۳۹';
+const APP_VERSION = '۴۰';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -145,6 +145,7 @@ async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) doAct(e.data.go); });
   await repairSold();
   await renameSubs();
+  await allOnSite();
   await linkOldInvoices();
   loadMarket();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
@@ -190,6 +191,17 @@ async function renameSubs() {
   const now = Date.now(), fixed = S.products.filter(p => SUB_ALIAS[p.sub]);
   for (const p of fixed) { p.sub = SUB_ALIAS[p.sub]; p.updatedAt = now; }
   if (fixed.length) { await db.putMany('products', fixed); render(); }
+}
+
+// Decision 37 (Farbod): everything Servin adds goes on the site. Once per account, every product is put on the site;
+// new products start on the site (the switch still hides one). Both phones may run it: the result is the same.
+async function allOnSite() {
+  if (S.settings.allOnSite) return;
+  const now = Date.now(), turned = S.products.filter(p => !p.onSite);
+  for (const p of turned) { p.onSite = true; p.updatedAt = now; }
+  if (turned.length) await db.putMany('products', turned);
+  S.settings.allOnSite = now; await saveSettings();
+  if (turned.length) { logEvent(`${faDigits(turned.length)} محصول را روی سایت گذاشت (همه‌چیز روی سایت)`); render(); }
 }
 
 // Today's silver (999) and 18k gold per gram in toman, from hesab-man's tgju feed on the same GitHub Pages site.
@@ -1101,7 +1113,7 @@ function viewSettings() {
 
 // ---------- product editor: one question per screen ----------
 const STEPS = ['چه محصولی؟', 'سطح کار', 'هزینه‌ها', 'عکس و نام'];
-const blank = () => ({ desc: '', cat: null, sub: null, level: null, title: '', material: null, weight: null, stone: null, invoice: null, w: null, h: null, status: 'available', onSite: false, note: '', photos: [], _added: [] });
+const blank = () => ({ desc: '', cat: null, sub: null, level: null, title: '', material: null, weight: null, stone: null, invoice: null, w: null, h: null, status: 'available', onSite: true, note: '', photos: [], _added: [] });
 
 function openSheet(html) {
   const sh = $('#sheet');
@@ -1114,7 +1126,8 @@ function closeSheet() {
   setTimeout(() => { if (!$('#sheet').classList.contains('open')) $('#sheet').innerHTML = ''; }, 320);
 }
 function openEditor(p, step) {
-  const d = p ? Object.assign(blank(), JSON.parse(JSON.stringify(p)), { _added: [] }) : blank();
+  // Only a new product starts on the site; a saved one keeps what it had (missing = off).
+  const d = p ? Object.assign(blank(), { onSite: false }, JSON.parse(JSON.stringify(p)), { _added: [] }) : blank();
   d._ready = p ? unitsFor(p).left : 1;
   S.ed = { d, step: step ?? (p ? 4 : 0), edit: !!p };
   S.ed.orig = edSnap(d);

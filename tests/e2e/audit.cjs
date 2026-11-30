@@ -109,6 +109,9 @@ const sheetShot = async (pg, name) => { await pg.waitForTimeout(450); await chec
     // «سنجاق» became «گل‌سینه» once (decision 37).
     const sub5 = await pg.evaluate(() => new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => { const g = q.result.transaction('products').objectStore('products').get('p5'); g.onsuccess = () => r(g.result && g.result.sub); }; }));
     if (sub5 !== 'گل‌سینه') issues.push(`${tag}: old type not renamed (${sub5})`);
+    // Decision 37: everything on the site — the one-time pass put the products that were off (p3) on the site.
+    const on3 = await pg.evaluate(() => new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => { const g = q.result.transaction('products').objectStore('products').get('p3'); g.onsuccess = () => r(g.result && g.result.onSite); }; }));
+    if (on3 !== true) issues.push(`${tag}: products not put on the site once (${on3})`);
     await ctx.close();
   }
   await b.close();

@@ -15,7 +15,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
       const db = await new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => r(q.result); });
       const put = (s, o, k) => new Promise(r => { const t = db.transaction(s, 'readwrite'); k ? t.objectStore(s).put(o, k) : t.objectStore(s).put(o); t.oncomplete = r; });
       await put('kv', { prices: { silver: 150000 }, pricesAt: { silver: Date.now() }, suppliers: { silver: 'self', gold: 'self', bronze: 'workshop' },
-        factors: { jewelry: { simple: 2.2, designed: 2.8, special: 3.5 }, panel: { special: 3 }, volume: {} }, markup: 2, rounding: 100000, brand: {} }, 'settings');
+        factors: { jewelry: { simple: 2.2, designed: 2.8, special: 3.5 }, panel: { special: 3 }, volume: {} }, markup: 2, rounding: 100000, brand: {}, allOnSite: 1 }, 'settings');   // decision 37: the one-time «all on the site» already ran
       const now = Date.now(), b = { sub: 'گوشواره', level: 'designed', material: 'silver', weight: 8, invoice: 1500000, stone: 0, photos: [], createdAt: now, updatedAt: now, approved: { price: 7000000, at: now } };
       await put('products', { ...b, id: 'g1', cat: 'jewelry', title: 'گوشوارهٔ آزمایشی' });
       await put('products', { ...b, id: 'g2', cat: 'jewelry', title: 'گوشوارهٔ دوم', desc: 'دست‌ساز' });
