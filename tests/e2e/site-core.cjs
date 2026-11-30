@@ -55,8 +55,8 @@ const sample = async pg => {
     } else await pg.click('#nav a[href="#/shop"]');
     await pg.waitForSelector('.tools');
     ok(await pg.locator('.card').count() === 8, `${tag} shop: all 8`);
-    await pg.click('.chip:has-text("تابلوی نقره")'); await pg.waitForTimeout(150);
-    ok(await pg.locator('.card').count() === 1, `${tag} shop: category filter`);
+    await pg.click('.chip:has-text("برای فضا")'); await pg.waitForTimeout(150);   // decision 37: panel + sculpture
+    ok(await pg.locator('.card').count() === 2, `${tag} shop: category filter`);
     await pg.click('.chip:has-text("همه")'); await pg.click('.seg a:has-text("موجود")'); await pg.waitForTimeout(150);
     ok(await pg.locator('.card').count() === 5, `${tag} shop: only available → 5`);
     await pg.click('.seg a:has-text("سفارشی")'); await pg.waitForTimeout(150);
@@ -160,8 +160,9 @@ const sample = async pg => {
 
     // Reduced motion: logo only fades, no movement; hover effects never run on touch screens.
     const ctx3 = await b.newContext({ ...dev, colorScheme: scheme, reducedMotion: 'reduce' });
-    const pg3 = await ctx3.newPage(); await sample(pg3); await pg3.goto(BASE); await pg3.waitForSelector('.brandmark');
-    ok(await pg3.evaluate(() => getComputedStyle(document.querySelector('.brandmark')).animationName) === 'fade', `${tag}: reduced motion → logo fades only`);
+    const pg3 = await ctx3.newPage(); await sample(pg3); await pg3.goto(BASE); await pg3.waitForSelector('.h-img, .brandmark');
+    // Decision 37: the hero is a photo (the logo only when no piece has one); with reduced motion it does not move.
+    ok(await pg3.evaluate(() => { const h = document.querySelector('.h-img'); return h ? getComputedStyle(h).animationName === 'none' : getComputedStyle(document.querySelector('.brandmark')).animationName === 'fade'; }), `${tag}: reduced motion → hero does not move`);
     await ctx3.close();
 
     ok(!errors.length, `${tag}: no console errors ${errors.join(' | ')}`);
