@@ -467,3 +467,6 @@ select.bare { border: 0; background: none; font: inherit; color: var(--ink); tex
 .lsub { margin: 2px 0 0; padding-inline-start: 38px; color: var(--sec); font-size: 14px; line-height: 1.8; }
 .bslot .bhint { margin: 0; color: var(--sec); font-size: 14.5px; line-height: 1.85; }
 .bslot .photos { margin-top: 6px; }
+.q-row { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.q-row .q { margin: 0; }
+.q-ph { width: 48px; height: 48px; flex: none; border-radius: 10px; object-fit: cover; }

@@ -17,7 +17,7 @@ import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPric
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۴۰';
+const APP_VERSION = '۴۱';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -86,7 +86,7 @@ function offerUndo(text, restore) {
 // ---------- back: the arrow, a swipe from left to right (like iPhone), or Escape ----------
 function goBack() {
   if ($('#sheet').classList.contains('open')) {
-    if (S.ed && S.ed.step > 0 && S.ed.step < 4) { S.ed.step--; drawEditor(); $('#sheet .panel').scrollTop = 0; return; }
+    if (S.ed && S.ed.step < 4 && prevStep(S.ed) != null) { S.ed.step = prevStep(S.ed); drawEditor(); $('#sheet .panel').scrollTop = 0; return; }
     S.inv = null; S.preview = null;
     if (S.ed) return closeEditor();
     const wasOrd = S.ord || S.cust || S.exp || S.req; S.ord = null; S.cust = null; S.exp = null; S.req = null;
@@ -1113,6 +1113,11 @@ function viewSettings() {
 
 // ---------- product editor: one question per screen ----------
 const STEPS = ['چه محصولی؟', 'سطح کار', 'هزینه‌ها', 'عکس و نام'];
+// Order of the steps (Servin's request): a new product starts with its photo, so every later question shows which piece
+// it is about. Editing an existing product or a custom order keeps the usual order.
+const flowOf = ed => ed.flow || [0, 1, 2, 3];
+const nextStep = ed => { const f = flowOf(ed), i = f.indexOf(ed.step); return i >= 0 && i < f.length - 1 ? f[i + 1] : 4; };
+const prevStep = ed => { const f = flowOf(ed), i = f.indexOf(ed.step); return i > 0 ? f[i - 1] : null; };
 const blank = () => ({ desc: '', cat: null, sub: null, level: null, title: '', material: null, weight: null, stone: null, invoice: null, w: null, h: null, status: 'available', onSite: true, note: '', photos: [], _added: [] });
 
 function openSheet(html) {
@@ -1129,7 +1134,8 @@ function openEditor(p, step) {
   // Only a new product starts on the site; a saved one keeps what it had (missing = off).
   const d = p ? Object.assign(blank(), { onSite: false }, JSON.parse(JSON.stringify(p)), { _added: [] }) : blank();
   d._ready = p ? unitsFor(p).left : 1;
-  S.ed = { d, step: step ?? (p ? 4 : 0), edit: !!p };
+  const photoFirst = !p && step == null;
+  S.ed = { d, step: step ?? (p ? 4 : photoFirst ? 3 : 0), edit: !!p, flow: photoFirst ? [3, 0, 1, 2] : null };
   S.ed.orig = edSnap(d);
   openSheet('');
   drawEditor();
@@ -1202,7 +1208,9 @@ function drawEditor() {
   const panel = $('#sheet .panel');
   let h = `<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button>
     ${step < 4 ? `<div class="ed-price ${r.complete ? 'ok' : ''}"><span>قیمت فروش</span><b>${priceTag(r)}</b></div>` : ''}</div>`;
-  if (step < 4) h += `<div class="dots">${STEPS.map((_, i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}</div><h2 class="q">${STEPS[step]}</h2>`;
+  if (step < 4) { const f = flowOf(S.ed), at = f.indexOf(step), ph = step !== 3 && d.photos[0] && urls.get(d.photos[0]);
+    h += `<div class="dots">${f.map((_, i) => `<i class="${i === at ? 'on' : i < at ? 'done' : ''}"></i>`).join('')}</div>
+      <div class="q-row">${ph ? `<img class="q-ph" src="${ph}" alt="">` : ''}<h2 class="q">${step === 3 && S.ed.flow ? 'اول عکس این محصول' : STEPS[step]}</h2></div>`; }
   if (step === 0) {
     h += chips('cat', CATEGORIES, d.cat, true);
     const cat = catOf(d.cat);
@@ -1229,8 +1237,8 @@ function drawEditor() {
     h += summary(d, r);
   }
   if (step < 4) {
-    const can = [d.cat, d.level, d.material, true][step];
-    h += `<div class="ed-foot">${step ? `<button class="btn ghost" data-step="${step - 1}">قبلی</button>` : ''}<button class="btn" data-step="${step + 1}" ${can ? '' : 'disabled'}>${step === 3 ? 'مرور و ذخیره' : 'بعدی'}</button></div>`;
+    const can = [d.cat, d.level, d.material, true][step], nx = nextStep(S.ed), pv = prevStep(S.ed);
+    h += `<div class="ed-foot">${pv != null ? `<button class="btn ghost" data-step="${pv}">قبلی</button>` : ''}<button class="btn" data-step="${nx}" ${can ? '' : 'disabled'}>${nx === 4 ? 'مرور و ذخیره' : 'بعدی'}</button></div>`;
   }
   panel.innerHTML = h;
 }
@@ -1850,7 +1858,7 @@ function bind() {
       if (f === 'cat') d.sub = null;
       drawEditor();
       // One question per screen: a choice that completes the step moves on by itself.
-      if ((f === 'sub' || f === 'level') && S.ed.step < 4) setTimeout(() => { if (S.ed && S.ed.step < 4) { S.ed.step++; drawEditor(); } }, 280);
+      if ((f === 'sub' || f === 'level') && S.ed.step < 4) setTimeout(() => { if (S.ed && S.ed.step < 4) { S.ed.step = nextStep(S.ed); drawEditor(); } }, 280);
       return;
     }
     if (ds.step != null) { S.ed.step = Number(ds.step); drawEditor(); $('#sheet .panel').scrollTop = 0; return; }

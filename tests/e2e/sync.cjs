@@ -19,11 +19,13 @@ const USER = 'zz-test-' + Date.now().toString(36), PASS = 'test-pass-123';
   const signIn = async ({ p }) => { await p.click('[data-tab="settings"]'); await p.fill('#su', USER); await p.fill('#sp', PASS); await p.click('[data-signin]'); await p.waitForTimeout(6000); return p.textContent('#island'); };
   // phone A: a product first, then sign in (creates the account)
   await A.p.click('[data-new] >> nth=0'); await A.p.waitForTimeout(400);
+  // Servin's request: a new product starts with its photo and name, then the questions.
+  await A.p.fill('[data-text="title"]', 'تندیس آزمون همگام'); await A.p.dispatchEvent('[data-text="title"]', 'input');
+  await A.p.click('.ed-foot [data-step="0"]'); await A.p.waitForTimeout(300);
   await A.p.click('[data-set="cat"][data-val="statue"]'); await A.p.click('[data-set="sub"][data-val="تندیس"]'); await A.p.waitForTimeout(500);
   await A.p.click('[data-set="level"][data-val="special"]'); await A.p.waitForTimeout(500);
   await A.p.click('[data-set="material"][data-val="bronze"]');
   await A.p.fill('[data-num="invoice"]', '9000000'); await A.p.dispatchEvent('[data-num="invoice"]', 'input');
-  await A.p.click('.ed-foot [data-step="3"]'); await A.p.fill('[data-text="title"]', 'تندیس آزمون همگام'); await A.p.dispatchEvent('[data-text="title"]', 'input');
   await A.p.click('.ed-foot [data-step="4"]'); await A.p.click('[data-save]'); await A.p.waitForTimeout(500);
   console.log('A sign in:', await signIn(A));
   await A.p.click('[data-tab="settings"]'); await A.p.waitForTimeout(300);
