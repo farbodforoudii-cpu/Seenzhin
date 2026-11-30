@@ -69,6 +69,11 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await pg.click('[data-tab="sales"]'); await pg.click('[data-sv="ord"]'); await pg.waitForTimeout(300);
   await pg.click(`[data-oview="${o.id}"]`); await pg.waitForTimeout(400);
   await pg.click('[data-ostart]'); await pg.waitForTimeout(400);
+  // Decision 38: the stage changed → a ready message with the tracking link, highlighted.
+  const om = await pg.locator('#omsg').innerText().catch(() => '');
+  ok(/ساخت «.+» شروع شد/.test(om) && /#\/track\/t[a-z0-9]{16}/.test(om), 'message for the customer after «ساخت شروع شد»: ' + om.slice(0, 80));
+  ok(await pg.locator('#omsg.notify').count() === 1, 'the message is highlighted after a stage change');
+  await pg.screenshot({ path: OUT + 'ord-message.png' });
   await pg.click('[data-oready]'); await pg.waitForTimeout(400);
   await pg.fill('[data-num="weight"]', '12'); await pg.dispatchEvent('[data-num="weight"]', 'input');
   await pg.click('.ed-foot [data-step="3"]'); await pg.click('.ed-foot [data-step="4"]'); await pg.waitForTimeout(300);

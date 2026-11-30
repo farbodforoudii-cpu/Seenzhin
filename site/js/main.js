@@ -642,6 +642,27 @@ async function checkoutSubmit(form) {
   location.hash = '#/order/' + o.id;
   toast(+o.total !== cartSum ? 'سفارش ثبت شد؛ قیمت با آخرین قیمت قطعه‌ها حساب شد' : 'سفارش ثبت شد');
 }
+// Decision 38: a custom order's progress, from the link Servin sends. Only the stage, its dates and the expected date.
+const TRACK = [['request', 'ثبت شد'], ['deposit', 'بیعانه رسید'], ['making', 'در ساخت'], ['ready', 'آماده'], ['done', 'تحویل شد']];
+const TRACK_SAY = { request: 'سفارش ثبت شده و سین‌ژین طرح و قیمت را با شما هماهنگ می‌کند.', deposit: 'بیعانه رسیده؛ ساخت به‌زودی شروع می‌شود.',
+  making: 'قطعهٔ شما در کارگاه سین‌ژین در حال ساخت است.', ready: 'قطعهٔ شما آماده است؛ برای تحویل با شما هماهنگ می‌کنیم.', done: 'تحویل شد. امیدواریم با آن حال خوبی داشته باشید.', cancelled: 'این سفارش لغو شده است.' };
+function trackPage(token) {
+  const head = crumbs([['خانه', '#/'], ['پیگیری سفارش']]);
+  const T = S.track || (S.track = {});
+  if (T.token !== token) { T.token = token; T.o = undefined;
+    callShop(S.site.shop, 'seenzhin_track', { p_token: token }).then(r => { if (T.token !== token) return; T.o = r.error ? (r.error === 'network' ? 'net' : null) : r.data || null; if (route().page === 'track') render(); }); }
+  if (T.o === undefined) return `${head}<div class="loading" aria-busy="true">${mark()}</div>`;
+  if (T.o === 'net') return `${head}${empty('اتصال برقرار نشد. اینترنت را بررسی کنید و دوباره باز کنید.', `<button class="btn" data-retrack>تلاش دوباره</button>`)}`;
+  if (!T.o) return `${head}${empty('این لینک پیگیری پیدا نشد. اگر از پیام سین‌ژین کپی کرده‌اید، کامل کپی شده باشد.', contactButtons('سلام، لینک پیگیری سفارشم باز نمی‌شود.'))}`;
+  const o = T.o, at = TRACK.findIndex(([k]) => k === o.stage), A = o.at || {};
+  const day = ms => ms ? new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric', month: 'long' }).format(new Date(ms)) : '';
+  return `${head}<h1>${esc(o.title)}</h1>
+    <p class="lead">${TRACK_SAY[o.stage] || ''}</p>
+    ${o.stage !== 'cancelled' ? `<ol class="timeline t5">${TRACK.map(([k, n], i) => `<li class="${i <= at ? 'done' : ''} ${i === at ? 'now' : ''}">${n}${A[k] ? `<small>${esc(day(A[k]))}</small>` : ''}</li>`).join('')}</ol>` : ''}
+    ${o.due && o.stage !== 'done' && o.stage !== 'cancelled' ? `<p class="prep">آماده شدن حدود ${esc(day(o.due))}</p>` : ''}
+    <p class="muted">هر بار سفارش یک قدم جلو برود، همین صفحه به‌روز می‌شود. سؤالی دارید؟</p>
+    ${contactButtons(`سلام، دربارهٔ سفارش «${o.title}» سؤال دارم.`)}`;
+}
 function ordersList() {
   if (S.orders == null) { loadOrders(); return `<div class="loading" aria-busy="true">${mark()}</div>`; }
   if (!S.orders.length) return empty('هنوز سفارشی ثبت نکرده‌اید.', `<a class="btn" href="#/shop">مشاهدهٔ فروشگاه</a>`);
@@ -766,7 +787,7 @@ function empty(text, extra = '') { return `<div class="empty">${mark()}<p>${text
 function notfound(text = 'این صفحه پیدا نشد.') { return `<div class="empty">${mark()}<h1>پیدا نشد</h1><p>${esc(text)}</p><a class="btn" href="#/shop">مشاهدهٔ فروشگاه</a></div>`; }
 
 // ---------- render + meta ----------
-const TITLES = { home: '', shop: 'فروشگاه', custom: 'سفارش اختصاصی', saved: 'ذخیره‌ها', about: 'دنیای سین‌ژین', care: 'راهنمای نگهداری', contact: 'ارتباط با ما', preview: 'پیش‌نمایش', notfound: 'پیدا نشد', account: 'حساب کاربری', collections: 'کالکشن‌ها', mix: 'جفت خودت را بساز', cart: 'سبد خرید', checkout: 'نشانی و پرداخت', order: 'سفارش' };
+const TITLES = { track: 'پیگیری سفارش', home: '', shop: 'فروشگاه', custom: 'سفارش اختصاصی', saved: 'ذخیره‌ها', about: 'دنیای سین‌ژین', care: 'راهنمای نگهداری', contact: 'ارتباط با ما', preview: 'پیش‌نمایش', notfound: 'پیدا نشد', account: 'حساب کاربری', collections: 'کالکشن‌ها', mix: 'جفت خودت را بساز', cart: 'سبد خرید', checkout: 'نشانی و پرداخت', order: 'سفارش' };
 let lastPage = '';
 function render() {
   const r = route();
@@ -790,6 +811,7 @@ function render() {
   else if (r.page === 'cart') html = cartPage();
   else if (r.page === 'checkout') html = checkout();
   else if (r.page === 'order') html = orderPage(r.id);
+  else if (r.page === 'track') html = trackPage(r.id);
   else html = notfound();
   if (r.page !== 'product') setProductMeta(null);
   app.innerHTML = (S.preview && r.page !== 'preview' ? `<p class="preview-bar" role="status">پیش‌نمایش با کاتالوگ اپ؛ فقط روی همین صفحه</p>` : '') + html;
@@ -949,6 +971,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.signal === 'ask') { { const r = route(); if (r.page === 'product') signal('ask', r.id); } return; }
   if (t.dataset.asknew) { const a = S.ask[t.dataset.asknew]; if (a) { delete a.message; a.f = { ...a.f, note: '' }; } render(); return; }
   if ('newcustom' in t.dataset) { delete S.form._message; render(); return; }
+  if ('retrack' in t.dataset) { if (S.track) S.track.token = null; render(); return; }
   if ('retry' in t.dataset) { S.loaded = false; S.failed = false; render(); load(); }
 });
 

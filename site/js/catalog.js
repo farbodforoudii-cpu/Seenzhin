@@ -285,6 +285,7 @@ export function parseRoute(hash) {
   if (page === 'p' && parts[1]) return { page: 'product', id: parts[1], query };
   if (page === 'collection' && parts[1]) return { page: 'collection', id: parts[1], query };
   if (page === 'order' && parts[1]) return { page: 'order', id: parts[1], query };
+  if (page === 'track' && parts[1]) return { page: 'track', id: parts[1], query };   // decision 38
   if (['home', 'shop', 'custom', 'saved', 'about', 'care', 'contact', 'preview', 'account', 'collections', 'mix', 'cart', 'checkout'].includes(page)) return { page, query };
   return { page: 'notfound', query };
 }

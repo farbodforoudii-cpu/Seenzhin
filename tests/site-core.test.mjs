@@ -56,6 +56,7 @@ assert.deepEqual(filterItems(items, { q: 'كوه' }).map(p => p.id), ['3']);    
 assert.deepEqual(filterItems(items, { q: 'برنز' }).map(p => p.id), ['5']);      // description is searched
 assert.deepEqual(filterItems(items, { q: 'نیست' }), []);
 assert.equal(catSlug('دسته‌ای تازه'), 'دسته‌ای تازه');
+assert.deepEqual(parseRoute('#/track/tabc123'), { page: 'track', id: 'tabc123', query: {} });   // decision 38
 
 assert.deepEqual(categoriesOf(items).map(c => [c.slug, c.count]), [['rings', 1], ['earrings', 1], ['space', 2]]);
 assert.deepEqual(related(items, items[0]).map(p => p.id)[0], '2');               // jewelry with jewelry (same type scores)

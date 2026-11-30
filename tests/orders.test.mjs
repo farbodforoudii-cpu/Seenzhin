@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { defaultSettings } from '../js/model.js';
-import { suggestDeposit, orderPrice, orderSettings, refundable, normPhone, customerId, findCustomer, customerStats, orderAlerts, orderProfit } from '../js/orders.js';
+import { suggestDeposit, orderPrice, orderSettings, refundable, normPhone, customerId, findCustomer, customerStats, orderAlerts, orderProfit, trackToken, trackUrl, trackMessage } from '../js/orders.js';
 
 // Deposit: the larger of half the estimate and the making cost, rounded up.
 assert.deepEqual(suggestDeposit({ complete: true, final: 7200000, cost: 3000000 }), { value: 3600000, half: 3600000, cost: 3000000, by: 'half' });
@@ -54,4 +54,12 @@ assert.deepEqual(al.map(a => a.o.id), [3, 2, 1]);
 // Profit after delivery: items − discount − making cost.
 const pr = orderProfit(o, st, { items: [{ price: 4500000 }], discount: 100000, shipping: 200000 });
 assert.deepEqual(pr, { sale: 4400000, cost: 2000000, profit: 2400000 });
+// Decision 38: tracking code, link and the message for each stage.
+const tk = trackToken(); assert.match(tk, /^t[a-z0-9]{16}$/); assert.notEqual(tk, trackToken());
+assert.equal(trackUrl('https://x/site', 'tab'), 'https://x/site/#/track/tab');
+const m = trackMessage({ stage: 'making' }, { name: 'مینا کاظمی', title: 'انگشتر ماه', url: 'https://x/site/#/track/tab', due: '۲۰ آذر' });
+assert.ok(m.startsWith('سلام مینا، وقت بخیر.') && m.includes('ساخت «انگشتر ماه» شروع شد. حدود ۲۰ آذر') && m.endsWith('https://x/site/#/track/tab'));
+assert.ok(!trackMessage({ stage: 'done' }, { url: 'u' }).includes('u\n') && !trackMessage({ stage: 'done' }, { url: 'https://l' }).includes('https://l'), 'no link after delivery');
+assert.equal(trackMessage({ stage: 'cancelled' }), '');
+assert.ok(!trackMessage({ stage: 'deposit' }, {}).includes('حدود'), 'no date unless one was set');
 console.log('orders ok');

@@ -13,11 +13,11 @@ import { siteMissing, siteCatalog, catalogFile, siteDemand, siteFunnel } from '.
 import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing, POLICY_PARTS, BRAND_SLOTS, BRAND_TIPS, siteBrand } from './shopopts.js';
 import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch } from './requests.js';
 import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, metalBought, recurringDue } from './money.js';
-import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts } from './orders.js';
+import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts, trackToken, trackUrl, trackMessage } from './orders.js';
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۴۱';
+const APP_VERSION = '۴۲';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -735,6 +735,14 @@ function drawOrder() {
       <p class="foot">${say('فروش = قیمت اقلام فاکتور منهای تخفیف (بدون ارسال). هزینهٔ ساخت = فلز با قیمت روز بیعانه + سنگ + هزینهٔ ساخت.')}</p>`;
     if (d.stage === 'cancelled') h += `<p class="foot">${say(d.refunded ? `لغو پیش از شروع ساخت؛ ${plain(d.refunded)} تومان بیعانه برگشت.` : 'لغو بعد از شروع ساخت؛ بیعانه طبق شرایط نگه داشته شد.')}</p>`;
   }
+  // Decision 38: the customer's progress page, and the message for this stage (one tap, WhatsApp or Direct).
+  if (S.ord.edit && d.stage !== 'cancelled' && (d.spec || d.track)) {
+    const msg = orderMsg(d), ph = normPhone(S.ord.cphone);
+    h += `<div class="stitle">خبر برای مشتری</div><div class="group ${S.ord.moved ? 'notify' : ''}" id="omsg">
+      <div class="cell col"><span class="sec">${S.ord.moved ? 'مرحله عوض شد؛ این پیام را بفرستید:' : 'پیام همین مرحله:'}</span><p class="rq-msg">${esc(msg).replace(/\n/g, '<br>')}</p></div>
+      <div class="cell"><div class="chips quick">${ph ? `<button class="chip on" data-omsg="wa">فرستادن در واتس‌اپ</button>` : ''}<button class="chip" data-omsg="copy">کپی برای دایرکت</button></div></div></div>
+      <p class="foot">لینک پیگیری فقط مرحله و تاریخ تقریبی را نشان می‌دهد؛ قیمت، نام و شماره هرگز. هر بار مرحله را عوض کنید، صفحهٔ مشتری خودش به‌روز می‌شود.</p>`;
+  }
   // what to do next, one main button
   const next = { request: ['odeposit', 'بیعانه گرفتم'], deposit: ['ostart', 'ساخت شروع شد'], making: ['oready', 'آماده شد'], ready: ['odeliver', 'تحویل و تسویه'] }[d.stage];
   const side = [inv ? `<button class="btn ghost" data-iview="${inv.id}">فاکتور</button>` : '', isOpen(d) && S.ord.edit ? '<button class="btn ghost danger" data-ocancel>لغو</button>' : '',
@@ -760,14 +768,22 @@ async function saveSpec() {
 // Save the order with its customer; `what` goes to the history.
 async function commitOrder(what) {
   const o = S.ord.d;
+  if (!o.track) o.track = trackToken();   // decision 38: the customer's tracking link
   const c = await linkCustomer(S.ord.cname, S.ord.cphone);
   if (c) o.customerId = c.id;
   await putOrder(o); S.ord.edit = true;
   logEvent(`${orderNo(o)}${c ? ` (${c.name})` : ''}: ${what}`);
   if (S.ord.fromReq) { await markRequest(S.ord.fromReq, 'order', { orderId: o.id }); S.ord.fromReq = null; }
 }
+// The site address for tracking links: the site lives next to the app (…/Seenzhin/site/).
+const siteBase = () => new URL('site/', location.href).href;
+function orderMsg(o) {
+  return trackMessage(o, { name: S.ord.cname, title: orderTitle(o), url: o.track ? trackUrl(siteBase(), o.track) : '', due: o.due ? dayFa(o.due) : '' });
+}
 async function stageTo(stage) {
   const o = S.ord.d, now = Date.now(), r = orderPrice(o, S.settings);
+  if (!o.track) o.track = trackToken();
+  S.ord.moved = true;
   const undo = await snap({ orders: [o.id], invoices: o.invoiceId ? [o.invoiceId] : [] });
   o.stage = stage; o[stage + 'At'] = now;
   // The final price follows the real weight; the invoice shows it, the deposit already in.
@@ -775,6 +791,7 @@ async function stageTo(stage) {
   if (inv && r.complete && (stage === 'ready')) { inv.items[0].price = r.final; inv.items[0].listPrice = r.final; inv.items[0].weight = o.spec.weight; await putInvoice(inv); }
   await commitOrder({ making: 'ساخت شروع شد', ready: `آماده شد؛ قیمت نهایی ${plain(r.final || 0)} تومان` }[stage] || STAGE_NAME[stage]);
   drawOrder(); offerUndo(STAGE_NAME[stage], undo);
+  const m = $('#omsg'); if (m) m.scrollIntoView({ block: 'center', behavior: REDUCED() ? 'auto' : 'smooth' });
 }
 async function takeDeposit() {
   const o = S.ord.d, r = orderPrice(o, S.settings), dep = suggestDeposit(r, S.settings.rounding || 100000);
@@ -785,7 +802,7 @@ async function takeDeposit() {
   const c = await linkCustomer(S.ord.cname, S.ord.cphone);
   o.customerId = c.id;
   o.metal = { silver: S.settings.prices.silver ?? null, gold: S.settings.prices.gold ?? null };
-  o.estimate = r.final; o.deposit = amount; o.stage = 'deposit'; o.depositAt = now;
+  o.estimate = r.final; o.deposit = amount; o.stage = 'deposit'; o.depositAt = now; S.ord.moved = true;
   const sp = o.spec, self = supplierOf(S.settings, sp.material) === 'self';
   const inv = { id: uid(), no: nextNumber(S.invoices), date: now, customer: { name: c.name, phone: c.phone || '' }, customerId: c.id, orderId: o.id,
     items: [{ title: orderTitle(o), price: r.final, listPrice: r.final, sub: sp.sub, material: sp.material, weight: self ? sp.weight : null, level: sp.level, photo: (sp.photos || [])[0] || null, detail: 'سفارش سفارشی' }],
@@ -1823,6 +1840,14 @@ function bind() {
       if ('ostart' in ds) { if (!confirm('از این لحظه بیعانه برنمی‌گردد. ساخت شروع شود؟')) return; return stageTo('making'); }
       if ('oready' in ds) return openSpec('ready');
       if ('odeliver' in ds) return deliverOrder();
+      if (ds.omsg) {
+        const o = S.ord.d; if (!o.track) { o.track = trackToken(); await putOrder(o); }
+        const msg = orderMsg(o), ph = normPhone(S.ord.cphone);
+        S.ord.moved = false; logEvent(`${orderNo(o)}: خبر «${STAGE_NAME[o.stage]}» را برای مشتری فرستاد`);
+        if (ds.omsg === 'wa' && ph) { open(`https://wa.me/98${ph.slice(1)}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener'); return drawOrder(); }
+        try { await navigator.clipboard.writeText(msg); island('متن کپی شد؛ در دایرکت بچسبانید'); } catch { island('کپی نشد؛ متن را نگه دارید و کپی کنید'); }
+        return drawOrder();
+      }
       if ('ocancel' in ds) return cancelOrder();
     }
     if (ds.sell) { const id = ds.sell; await closeEditor(); return openInvoice(null, id); }

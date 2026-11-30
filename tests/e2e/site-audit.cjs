@@ -55,13 +55,14 @@ async function check(pg, name) {
       if (fn === 'shop_terms') return r.fulfill({ json: { open: true, ship: { tehran: 150000, other: 250000, freeOver: 30000000 } } });
       if (fn === 'shop_me') return r.fulfill({ json: me });
       if (fn === 'shop_orders') return r.fulfill({ json: [order] });
+      if (fn === 'seenzhin_track') return r.fulfill({ json: { title: 'انگشتر ماه', stage: 'making', due: Date.now() + 9 * 864e5, at: { request: Date.now() - 6 * 864e5, deposit: Date.now() - 4 * 864e5, making: Date.now() - 864e5 } } });
       return r.fulfill({ json: true }); });
     await ctx.addInitScript(([c]) => { try { localStorage.setItem('sz.token', JSON.stringify('t')); localStorage.setItem('sz.cart', JSON.stringify(c)); } catch {} },
       [[{ id: ears[0].id, kind: 'single', size: '', qty: 1 }, { id: ring.id, kind: 'pair', size: '56', qty: 1 }]]);
     const pg = await ctx.newPage(); pg.on('pageerror', e => errors.push(tag + ': ' + e.message)); pg.on('console', m => m.type() === 'error' && errors.push(tag + ': ' + m.text()));
     const P = [['01-home', '#/'], ['02-shop', '#/shop'], ['03-product-ring', `#/p/${ring.id}`], ['04-product-earring', `#/p/${ears[0].id}`], ['05-collections', '#/collections'], ['06-collection', '#/collection/ashna'],
       ['07-mix', `#/mix?c=ashna&a=${ears[0].id}&b=${ears[1].id}`], ['08-custom', '#/custom'], ['09-saved', '#/saved'], ['10-about', '#/about'], ['11-care', '#/care'], ['12-contact', '#/contact'],
-      ['13-account', '#/account'], ['14-cart', '#/cart'], ['15-checkout', '#/checkout'], ['16-order', `#/order/${order.id}`], ['17-notfound', '#/xyz']];
+      ['13-account', '#/account'], ['14-cart', '#/cart'], ['15-checkout', '#/checkout'], ['16-order', `#/order/${order.id}`], ['17-notfound', '#/xyz'], ['18-track', '#/track/tabcdefghijklmnop']];
     for (const [name, hash] of P.filter(x => !process.env.PAGES || process.env.PAGES.split(',').some(k => x[0].includes(k)))) {   // PAGES=home,custom
       await pg.goto('http://localhost:8771/site/' + hash); await pg.waitForTimeout(name === '01-home' ? 1600 : 900);
       // Full-page shots: load the lazy photos first, so nothing below the fold is an empty box.

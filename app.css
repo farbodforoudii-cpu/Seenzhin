@@ -470,3 +470,5 @@ select.bare { border: 0; background: none; font: inherit; color: var(--ink); tex
 .q-row { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .q-row .q { margin: 0; }
 .q-ph { width: 48px; height: 48px; flex: none; border-radius: 10px; object-fit: cover; }
+.group.notify { box-shadow: 0 0 0 2px var(--o) inset; }
+#omsg .rq-msg { overflow-wrap: anywhere; }

@@ -84,3 +84,26 @@ export function orderAlerts(orders, now = Date.now()) {
   }
   return out.sort((a, b) => a.rank - b.rank || (a.o.due || 0) - (b.o.due || 0));
 }
+
+// ---------- tracking a custom order (decision 38) ----------
+// Each order gets a long random code; the link with it opens the order's progress on the site, and nothing else:
+// no price, no name, no phone. Servin moves the stages in the app; the customer sees them on the page by themselves.
+export function trackToken() {
+  const a = new Uint8Array(16); globalThis.crypto.getRandomValues(a);
+  return 't' + [...a].map(b => (b % 36).toString(36)).join('');
+}
+export const trackUrl = (base, token) => `${String(base || '').replace(/\/?$/, '/')}#/track/${token}`;
+// The message Servin sends (one tap, WhatsApp or Direct) when a stage changes. «حدود» only when a date was set.
+export function trackMessage(o, { name = '', title = 'سفارش شما', url = '', due = '' } = {}) {
+  const hi = `سلام${name ? ' ' + name.trim().split(/\s+/)[0] : ''}، وقت بخیر.`;
+  const t = `«${title}»`;
+  const body = {
+    request: `سفارش اختصاصی ${t} در سین‌ژین ثبت شد.`,
+    deposit: `بیعانهٔ ${t} رسید؛ ممنون از اعتمادتان.${due ? ` آماده شدنش حدود ${due} است.` : ''}`,
+    making: `ساخت ${t} شروع شد.${due ? ` حدود ${due} آماده می‌شود.` : ''}`,
+    ready: `${t} آماده است! برای تحویل و تسویه هماهنگ می‌کنیم.`,
+    done: `${t} تحویل شد. امیدواریم با آن حال خوبی داشته باشید.`,
+  }[o.stage];
+  if (!body) return '';
+  return [hi, body, url && o.stage !== 'done' ? `وضعیت سفارش را هر وقت خواستید اینجا ببینید:\n${url}` : ''].filter(Boolean).join('\n');
+}

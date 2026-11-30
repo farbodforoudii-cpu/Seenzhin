@@ -661,3 +661,4 @@ html, body { overflow-x: clip; }
 .lg-fig.mid::after, a.lg-fig:focus-visible::after { opacity: 1; }
 @media (hover: hover) and (pointer: fine) { a.lg-fig:hover::after { opacity: 1; } }
 .lg-cap { z-index: 1; }
+.timeline.t5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
