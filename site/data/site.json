@@ -31,12 +31,12 @@
  },
  "brand": {
   "_note": "Brand photos and texts for the home page, «آشنا» and «دنیای سین‌ژین» (decision 37). Photos go in site/img/brand/; an empty path keeps that part hidden.",
-  "hero": "",
-  "heroAlt": "سین‌ژین روی مدل",
+  "hero": "img/brand/ashna-table.jpg",
+  "heroAlt": "کالکشن آشنا روی میز، کنار شمعدان‌های قدیمی",
   "ashna": {
    "name": "آشنا",
-   "lead": "آشنا، بازآفرینی بافت‌هایی‌ست که از پیش می‌شناسیم.",
-   "text": "بافت‌هایی ظریف که در نقره، ماندگاری و شخصیت تازه‌ای پیدا کرده‌اند.",
+   "lead": "بافت‌های آشنا، در قالبی غیرمنتظره.",
+   "text": "زبان طراحی اختصاصی سین‌ژین در نقره.",
    "photos": []
   },
   "process": [
@@ -61,9 +61,40 @@
     "photo": ""
    }
   ],
-  "style": [],
+  "style": [
+   {
+    "photo": "img/brand/life-wallpaper.jpg",
+    "caption": ""
+   },
+   {
+    "photo": "img/brand/life-garden.jpg",
+    "caption": ""
+   }
+  ],
   "about": [],
   "packaging": "",
-  "_texts_note": "process texts are drafts until Servin confirms them (docs/BRAND-PHOTOS.md)"
+  "_texts_note": "Texts from Servin (1405/09/10). Photos here are the fallback; photos Servin adds in the app replace them.",
+  "signature": {
+   "title": "A Signature in Silver",
+   "lead": "بافت‌های آشنا، در قالبی غیرمنتظره.",
+   "text": "زبان طراحی اختصاصی سین‌ژین در نقره.",
+   "items": [
+    {
+     "label": "Inspiration",
+     "photo": "img/brand/inspiration-lace.jpg",
+     "alt": "گیپور"
+    },
+    {
+     "label": "Design",
+     "photo": "img/brand/design-aghoosh.jpg",
+     "alt": "جزئیات نقرهٔ انگشتر آغوش"
+    },
+    {
+     "label": "Expression",
+     "photo": "img/brand/expression-ring.jpg",
+     "alt": "انگشتر آغوش روی دست"
+    }
+   ]
+  }
  }
 }

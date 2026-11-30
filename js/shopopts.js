@@ -70,8 +70,9 @@ export const BRAND_SLOTS = [
     hint: 'به ترتیب: ۱) تور اصلی کنار قطعهٔ نقرهٔ ساخته‌شده از آن ۲) نمای نزدیک بافت نقره با نور مایل ۳) چند قطعهٔ آشنا روی مدل یا پارچه.' },
   { id: 'packaging', name: 'بسته‌بندی', count: 1, shape: 'افقی',
     hint: 'از بالا: جعبهٔ باز با قطعه، کیسه، شناسنامه و کارت نگهداری.' },
-  { id: 'process', name: 'از تور تا نقره', count: 4, shape: 'مربع',
-    hint: 'به ترتیب: ۱) تور انتخاب‌شده ۲) آماده‌سازی برای ریخته‌گری ۳) نقرهٔ خام بعد از ریخته‌گری ۴) پرداخت با دست.' },
+  // Servin, 1405/09/10: no making steps on the site; three pictures instead. The slot keeps its id («process»).
+  { id: 'process', name: 'A Signature in Silver', count: 3, shape: 'عمودی',
+    hint: 'به ترتیب: ۱) Inspiration: تصویری هنری از گیپور، بدون خرج‌کار ۲) Design: عکس ماکرو از جزئیات نقرهٔ آغوش ۳) Expression: جواهر روی بدن، در یک استایل شیک.' },
   { id: 'style', name: 'در زندگی واقعی', count: 3, shape: 'عمودی', captions: ['قرار دوستانه', 'محیط کار', 'مهمانی شبانه'],
     hint: 'به ترتیب: ۱) قرار دوستانه ۲) محیط کار ۳) مهمانی شبانه (یا کنار یک لباس ساده).' },
   { id: 'about', name: 'کارگاه', count: 4, shape: 'عمودی',

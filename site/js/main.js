@@ -144,6 +144,18 @@ const firstLine = s => { const m = String(s).match(/^[^.؛!؟]*[.؛!؟]?/); retu
 // «از تور تا نقره» (decision 37, after a 21st.dev sticky-content idea): the steps' text on one side, the photos on the
 // other; scrolling changes the step and the next photo opens over the last one like a curtain. A step whose photo has
 // not been added in the app yet shows its number on a sand panel; the photo replaces it by itself when it comes.
+// «A Signature in Silver»: three pictures of one height side by side (Inspiration, Design, Expression), no arrows, no steps.
+// Photos Servin adds in the app (slot «process») come first, then site.json → brand.signature.
+function signature() {
+  const G = B().signature || {}, app = ((S.brand || {}).process || []).map(x => x.url);
+  const items = (G.items || []).map((x, i) => ({ ...x, photo: app[i] || x.photo })).filter(x => x.photo).slice(0, 3);
+  if (items.length < 3) return '';
+  return `<section class="s sig">
+    <div class="sig-head"><h2 class="serif" lang="en" dir="ltr">${esc(G.title || 'A Signature in Silver')}</h2>
+      ${G.lead ? `<p class="sig-lead">${esc(G.lead)}</p>` : ''}${G.text ? `<p class="sig-text">${esc(G.text)}</p>` : ''}</div>
+    <div class="sig-row">${items.map(x => `<figure class="sig-fig">${img(x.photo, x.alt || x.label || '', 'sig-img')}<figcaption class="serif" lang="en" dir="ltr">${esc(x.label || '')}</figcaption></figure>`).join('')}</div>
+  </section>`;
+}
 function processStory() {
   const P = (B().process || []).filter(x => x && x.title);
   if (!P.length) return '';
@@ -175,7 +187,7 @@ function driveStory() {
 function lifeGallery(top) {
   const life = (B().style || []).filter(x => x && x.photo).slice(0, 3).map(x => ({ src: x.photo, cap: x.caption || '' }));
   const worn = top.filter(p => p.photos.length).map(p => ({ src: p.photos[p.photos.length > 1 ? 1 : 0], small: p.small[p.photos.length > 1 ? 1 : 0], p }));
-  const mid = life.length ? life : worn.splice(0, 3), sides = worn.slice(0, 10);
+  const mid = life.length ? [...life, ...worn.splice(0, 3 - life.length)] : worn.splice(0, 3), sides = worn.slice(0, 10);
   if (mid.length < 3 || sides.length < 4) return '';
   const fig = (x, cls = '') => x.p
     ? `<a class="lg-fig ${cls}" href="#/p/${encodeURIComponent(x.p.id)}">${img(x.small || x.src, x.p.title, 'lg-img')}<span class="lg-cap">${esc(x.p.title)}</span></a>`
@@ -200,35 +212,31 @@ function home() {
       <div class="stage-in">
         <div class="stage-media">${heroPic}</div>
         <span class="stage-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <h1 class="sr">Objects of personal expression.</h1>
-        <p class="stage-t up serif" lang="en" dir="ltr" aria-hidden="true">Objects of</p>
-        <p class="stage-t down serif" lang="en" dir="ltr" aria-hidden="true">personal expression.</p>
+        <h1 class="sr">Softness, made permanent.</h1>
+        <p class="stage-t up serif" lang="en" dir="ltr" aria-hidden="true">Softness,</p>
+        <p class="stage-t down serif" lang="en" dir="ltr" aria-hidden="true">made permanent.</p>
       </div>
     </section>
     <section class="intro">
-      <p class="intro-line">قطعاتی دست‌ساز، برای سلیقه‌ای که از آنِ خودتان است.</p>
-      <div class="intro-actions"><a class="btn primary" href="#/shop">مشاهده و خرید محصولات</a><a class="link" href="#/custom">سفارش اختصاصی</a></div>
+      <p class="intro-line">از لطافت تا ماندگاری.</p>
+      <p class="intro-sub">بافت‌هایی الهام‌گرفته از گذشته، در قالب جواهراتی برای امروز.</p>
+      <div class="intro-actions"><a class="btn primary" lang="en" dir="ltr" href="${ash ? '#/collection/' + encodeURIComponent(ash.id) : '#/shop'}">Discover ASHNA</a><a class="link" href="#/custom">سفارش اختصاصی</a></div>
     </section>`
-    : `<section class="hero"><div class="hero-text"><h1 class="serif" lang="en" dir="ltr">Objects of personal expression.</h1>
-      <p class="lead">قطعاتی دست‌ساز، برای سلیقه‌ای که از آنِ خودتان است.</p>
+    : `<section class="hero"><div class="hero-text"><h1 class="serif" lang="en" dir="ltr">Softness, made permanent.</h1>
+      <p class="lead">از لطافت تا ماندگاری. بافت‌هایی الهام‌گرفته از گذشته، در قالب جواهراتی برای امروز.</p>
       <div class="actions"><a class="btn primary" href="#/shop">مشاهده و خرید محصولات</a><a class="link" href="#/custom">سفارش اختصاصی</a></div></div>
       <div class="hero-art" aria-hidden="true">${LOGO}</div></section>`;
-  // 3. Chosen pieces: photo, name, price. Nothing else.
-  h += `<section class="s"><div class="s-head"><h2>منتخب</h2><a class="link" href="#/shop">همهٔ محصولات</a></div>
-      ${works.length ? `<div class="rail">${works.map(card).join('')}</div>` : empty('هنوز قطعه‌ای روی سایت نیست.')}</section>`;
-  // 4. The signature collection: a large photo and two lines.
-  if (ash) {
-    const pics = (A.photos || []).filter(Boolean), first = S.items.find(p => p.collection === ash.id && p.photos.length);
-    h += `<section class="ash bleed"><a class="ash-in" href="#/collection/${encodeURIComponent(ash.id)}">
-      <span class="ash-media">${pics[0] ? img(pics[0], `کالکشن ${ash.name}`, 'ash-img') : first ? photo(first, 0, 'ash-img') : ''}</span>
-      <span class="ash-text"><b class="ash-name">${esc(ash.name)}</b><span class="ash-lead">${esc(A.lead || ash.desc || '')}</span><span class="link">دیدن کالکشن</span></span></a></section>`;
-  }
+  // 2. Servin (1405/09/10): «A Signature in Silver», three pictures side by side — inspiration, design, expression.
+  h += signature();
+  // 3. Straight to buying: the Ashna pieces with their prices (all chosen pieces until the collection exists in the app).
+  const ashItems = ash ? top.filter(p => p.collection === ash.id) : [];
+  const show = ashItems.length ? ashItems.slice(0, 8) : works;
+  h += `<section class="s"><div class="s-head"><h2>${ashItems.length ? `کالکشن ${esc(ash.name)}` : 'منتخب'}</h2><a class="link" href="${ashItems.length ? '#/collection/' + encodeURIComponent(ash.id) : '#/shop'}">همهٔ محصولات</a></div>
+      ${show.length ? `<div class="rail">${show.map(card).join('')}</div>` : empty('هنوز قطعه‌ای روی سایت نیست.')}</section>`;
   // 5. Kinds of pieces, as photos.
   if (cats.length > 1) h += `<section class="s"><div class="s-head"><h2>دسته‌ها</h2></div><div class="rail tiles">${cats.map(c => {
       const p = top.find(x => x.category === c.name && x.photos.length);
       return `<a class="tile" href="${shopHash({ cat: c.slug })}">${p ? photo(p, 0, 'tile-img', true) : `<span class="tile-img nophoto">${mark()}</span>`}<span class="tile-name">${esc(c.name)}</span></a>`; }).join('')}</div></section>`;
-  // 6. How it is made: the text stays, the photos change as you scroll (shown even before the photos arrive).
-  h += processStory();
   // 7. In real life (after a 21st.dev sticky gallery): on wide screens the middle column (Servin's «در زندگی واقعی»
   // photos) stays while the two outer columns of worn pieces scroll past; on phones two plain columns. Pieces link to
   // their page. Until her photos come, the middle column uses pieces too.
@@ -354,7 +362,7 @@ function collection(id) {
       ${story && A.lead ? `<p class="lead">${esc(A.lead)}</p>${A.text ? `<p class="muted">${esc(A.text)}</p>` : ''}` : c.desc ? `<p class="lead">${esc(c.desc)}</p>` : ''}
       ${mixN >= 2 ? `<a class="btn" href="#/mix?c=${encodeURIComponent(c.id)}">جفت خودت را بساز</a>` : ''}</header>
     ${story && pics.length ? `<div class="mosaic n${Math.min(pics.length, 3)} story-photos">${pics.slice(0, 3).map(src => `<figure>${img(src, `کالکشن ${c.name}`, 'mo-img')}</figure>`).join('')}</div>` : ''}
-    ${story ? processStory() : ''}
+    ${story ? signature() : ''}
     ${story && list.length ? `<h2 class="section-title coll-buy">قطعه‌های کالکشن</h2>` : ''}
     ${c.status === 'soon' && !list.length ? empty('این کالکشن به‌زودی منتشر می‌شود.', `<a class="btn" href="#/shop">دیدن قطعه‌های موجود</a>`) : list.length ? grid(list) : empty('هنوز قطعه‌ای در این کالکشن نیست.')}`;
 }
