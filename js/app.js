@@ -315,7 +315,7 @@ function todo() {
   if (dr.length) L.push({ tone: 'o', t: `${dr.length} قیمت تازه منتظر تأیید است`, d: 'برای دیدن قیمت قبلی و تازه بزنید', act: 'drift' });
   const next = setupSteps(S.settings, S.products).find(s => !s.done);
   // Setup comes right after anything a customer is waiting for.
-  if (next) L.splice(al.length + (freshReq ? 1 : 0), 0, { tone: 'o', t: next.text, d: 'قدم بعدی برای راه‌اندازی', act: next.id === 'first' ? 'new' : 'settings' });
+  if (next) L.splice(al.length + (freshReq ? 1 : 0) + (todoOrd ? 1 : 0), 0, { tone: 'o', t: next.text, d: 'قدم بعدی برای راه‌اندازی', act: next.id === 'first' ? 'new' : 'settings' });
   // Getting the site ready (decision 37): the next step, with who does it; the whole list opens on tap.
   const LS = launchSteps(S.settings, S.products), ln = LS.find(s => !s.done);
   // Right after anything a customer is waiting for (like setup), so it is never cut off the list.
