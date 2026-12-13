@@ -11,7 +11,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Syntax of every app module
-        run: for f in js/*.js sw.js; do node --check "$f"; done
-      - name: Pricing maths
-        run: node tests/model.test.mjs && node tests/analysis.test.mjs
+      - name: Syntax of app, storefront and catalog modules
+        run: for f in js/*.js site/js/*.js site/tools/*.mjs sw.js; do node --check "$f" || exit 1; done
+      - name: Offline regression tests
+        run: node --test tests/*.test.mjs
