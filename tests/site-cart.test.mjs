@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { normalize } from '../site/js/catalog.js';
-import { cartAdd, cartSet, cartRemove, cartCount, cartLines, cartTotals, shipFor, suggestion, checkAddress, orderPayload, checkReceipt, stepsOf } from '../site/js/cart.js';
+import { cartAdd, cartSet, cartRemove, cartCount, canCheckout, cartLines, cartTotals, shipFor, suggestion, checkAddress, orderPayload, checkReceipt, stepsOf } from '../site/js/cart.js';
 import { cardOk, shebaOk, cleanSheba, cardText, payMissing } from '../js/shopopts.js';
-import { orderStatus, orderOpen, orderTodo, receiptMatch, isNew, inbox } from '../js/requests.js';
+import { orderStatus, orderOpen, orderTodo, receiptMatch, isNew, inbox, sitePaymentRecord } from '../js/requests.js';
 
 const items = normalize({ app: 'seenzhin', kind: 'catalog', v: 1, currency: 'IRT', items: [
   { id: 'e1', title: 'گوشوارهٔ اشک', type: 'گوشواره', price: 10000000, single: 5500000, availability: 'available', photos: [] },
@@ -64,3 +64,20 @@ assert.equal(orderTodo(o, R), 'فیش را بررسی کنید'); assert.equal(o
 assert.equal(orderOpen({ ...o, stage: 'delivered' }, R), false); assert.equal(receiptMatch(R[0], o), true);
 assert.equal(isNew(o), false, 'orders have their own list'); assert.deepEqual(inbox([o]), []);
 console.log('site cart ok');
+
+// A changed cart cannot silently become a smaller order.
+const mixed = [...L, { gone: true }];
+assert.equal(canCheckout(L), true);
+assert.equal(canCheckout(mixed), false);
+assert.equal(canCheckout([]), false);
+assert.throws(() => orderPayload(mixed, f), /cart changed/);
+assert.throws(() => orderPayload([], f), /cart changed/);
+// Synthetic site order: exact frozen items, price, shipping, amount, and one invoice id.
+const rq = { id: 'synthetic-order', type: 'order', stage: 'await', status: 'new', items: [{ productId: 'p1', price: 3000000, qty: 2 }], shipping: 250000, total: 6250000 };
+const iv = { id: 'site-synthetic-order', siteOrderId: rq.id, items: [{ productId: 'p1', price: 3000000, qty: 2 }], shipping: 250000, paid: 6250000 };
+const settled = sitePaymentRecord(rq, iv, Date.UTC(2026, 11, 29));
+assert.deepEqual([settled.stage, settled.invoiceId, settled.stageAt.paid, rq.stage], ['paid', iv.id, '2026-12-29T00:00:00.000Z', 'await']);
+for (const bad of [{...iv, paid: 6000000}, {...iv, paid: 6300000}, {...iv, discount: 1}, {...iv, items: [{productId:'another', price:3000000, qty:2}]}, {...iv, items: [{productId:'p1', price:6000000, qty:1}]}, {...iv, shipping:0}]) assert.throws(() => sitePaymentRecord(rq, bad), {code:'site-payment-amount'});
+for (const bad of [settled, {...rq, stage:'cancelled'}, {...rq, status:'archived'}, {...rq, invoiceId:'prior'}]) assert.throws(() => sitePaymentRecord(bad, iv), {code:'site-payment-state'});
+assert.throws(() => sitePaymentRecord(rq, {...iv,id:'other'}), {code:'site-payment-state'});
+console.log('checkout and site payment contract ok');

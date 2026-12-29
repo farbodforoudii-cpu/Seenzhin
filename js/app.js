@@ -1,7 +1,9 @@
-import { db, requestPersistence } from './db.js';
+import { db, requestPersistence, restoreLocalBackup, confirmSitePayment, writeDirectInvoice } from './db.js';
+import { prepareBackup } from './backup.js';
+import { readMarket, marketFreshness } from './market.js';
 import {
   FORMULAS, CATEGORIES, LEVELS, MATERIALS, STATUSES, ROUNDING, ROLES, SUB_ALIAS, lineOf, OLD_ROLE,
-  defaultSettings, catOf, formulaOf, matOf, levelOf, supplierOf, price, drifted, setupSteps, unitsOf, launchSteps,
+  defaultSettings, catOf, formulaOf, matOf, levelOf, supplierOf, price, drifted, materialRateImpact, setupSteps, unitsOf, launchSteps,
 } from './model.js';
 import { fmt, fmtDec, iso, parseNum, esc, faDigits, short, shortParts } from './format.js';
 import { insights, suggestInvoice, marketGap, shownPrice, jobsFor, roleMix } from './analysis.js';
@@ -11,13 +13,13 @@ import { sync } from './sync.js';
 import { pushState, pushOn, pushOff, pushTest, isIOS } from './push.js';
 import { siteMissing, siteCatalog, catalogFile, siteDemand, siteFunnel } from './site.js';
 import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, BASE_COLLECTIONS, isBaseCollection, autoCollection, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing, POLICY_PARTS, BRAND_SLOTS, BRAND_TIPS, siteBrand } from './shopopts.js';
-import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch } from './requests.js';
+import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch, sitePaymentRecord } from './requests.js';
 import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, metalBought, recurringDue } from './money.js';
 import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, productOrderSpec, depositBalance, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts, trackToken, trackUrl, trackMessage } from './orders.js';
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۴۸';
+const APP_VERSION = '۴۹';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -229,9 +231,14 @@ async function loadMarket() {
   try {
     const r = await fetch('/hesab-man/data/prices.json', { cache: 'no-store' });
     if (!r.ok) return;
-    const M = await r.json();
-    if (!M.now || !M.now.silver) return;
-    S.market = { silver: M.now.silver, gold: M.now.gold, at: M.at };
+    const market = readMarket(await r.json());
+    if (!market) return;
+    // Partial feeds keep the prior quote and its own timestamp for the missing metal.
+    if (S.market && market.published < S.market.published) return;
+    for (const id of ['silver', 'gold']) {
+      if (!market[id] && S.market?.[id]) market[id] = S.market[id];
+    }
+    S.market = market;
     if (!$('#sheet').classList.contains('open')) render();
   } catch { /* offline: the app works without it */ }
 }
@@ -427,7 +434,7 @@ function openInvoice(inv, productId, cust) {
   const base = inv ? JSON.parse(JSON.stringify(inv)) : { id: uid(), no: nextNumber(S.invoices), date: Date.now(), customer: { name: cust ? cust.name : '', phone: cust ? cust.phone || '' : '' }, customerId: cust ? cust.id : null, items: [], shipping: null, discount: null, paid: null, note: '' };
   S.cust = null; S.ord = null;
   if (productId) { const p = S.products.find(x => x.id === productId); if (p) base.items.push(itemOf(p)); }
-  S.inv = { d: base, edit: !!inv };
+  S.inv = { d: base, edit: !!inv, original: inv ? structuredClone(S.invoices.find(i => i.id === inv.id) || inv) : null };
   openSheet('');
   drawInvoice();
 }
@@ -445,7 +452,7 @@ function saleNote(it) {
 // Pick products; the app already knows each one's price, metal and weight. Servin types only shipping,
 // discount and the amount received. Buyer and note are optional and folded away.
 function drawInvoice() {
-  const d = S.inv.d, panel = $('#sheet .panel'), siteLocked = S.requests.some(q => isOrder(q) && (q.id === S.inv.fromReq || q.invoiceId === d.id));
+  const d = S.inv.d, panel = $('#sheet .panel'), siteLocked = !!d.siteOrderId || S.requests.some(q => isOrder(q) && (q.id === S.inv.fromReq || q.invoiceId === d.id));
   const chosen = new Set(d.items.map(i => i.productId).filter(Boolean));
   const sellable = siteLocked || d.orderId ? [] : S.products.filter(p => (unitsFor(p).left > 0 || chosen.has(p.id)) && shownPrice(p, S.settings) != null);
   const names = [...new Set([...S.customers.map(c => c.name), ...S.invoices.map(i => i.customer && i.customer.name)].filter(Boolean))];
@@ -533,18 +540,19 @@ async function showInvoice(id) {
   S.preview = { inv, cv };
   $('#sheet .panel').innerHTML = `<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button><span class="sec">${noFa(inv.no)}</span></div>
     <img class="inv-img" src="${cv.toDataURL('image/png')}" alt="فاکتور">
-    <div class="ed-foot">${S.requests.some(q => isOrder(q) && q.invoiceId === inv.id) ? '' : `<button class="btn ghost" data-iedit="${inv.id}">ویرایش قیمت و فاکتور</button>`}<button class="btn ghost" data-iprint>چاپ یا PDF</button><button class="btn" data-ishare>ارسال تصویر</button></div>`;
+    <div class="ed-foot">${inv.siteOrderId || S.requests.some(q => isOrder(q) && q.invoiceId === inv.id) ? '' : `<button class="btn ghost" data-iedit="${inv.id}">ویرایش قیمت و فاکتور</button>`}<button class="btn ghost" data-iprint>چاپ یا PDF</button><button class="btn" data-ishare>ارسال تصویر</button></div>`;
 }
 async function saveInvoice() {
   const editor = S.inv;
   if (!editor || editor.saving) return;
   const d = editor.d, now = Date.now();
   const rq = editor.fromReq && S.requests.find(x => x.id === editor.fromReq);
-  const online = rq && isOrder(rq);
+  if (rq && isOrder(rq)) return saveSiteInvoice(editor, rq, now);
+  if (d.siteOrderId || S.requests.some(q => isOrder(q) && q.invoiceId === d.id)) return island('فاکتور سفارش سایت به پرداخت وصل است؛ ویرایش مستقیم مجاز نیست');
   const error = invoiceError(d); if (error) return island(error);
-  if (online && (totals(d).total !== rq.total || totals(d).paid !== rq.total)) return island('مبلغ فاکتور باید با سفارش سایت یکی باشد');
+  if (!d.orderId && !editor.fromReq) return saveDirectInvoice(editor, now);
   const old = S.invoices.find(i => i.id === d.id);
-  if (!online) for (const id of new Set(d.items.map(it => it.productId).filter(Boolean))) {
+  for (const id of new Set(d.items.map(it => it.productId).filter(Boolean))) {
     const p = S.products.find(x => x.id === id);
     const qty = items => (items || []).filter(it => it.productId === id).reduce((a,it)=>a+(it.qty||1),0);
     if (qty(d.items) > (p ? unitsFor(p).left : 0) + qty(old?.items)) return island('تعداد فروش از موجودی آماده بیشتر است؛ موجودی را بررسی کنید');
@@ -580,6 +588,57 @@ async function saveInvoice() {
   logEvent(`فاکتور ${noFa(d.no)} را ${S.inv && S.inv.edit ? 'به‌روز کرد' : 'ساخت'}${d.customer.name ? ` برای ${d.customer.name}` : ''}؛ ${plain(t.total)} تومان، ${STATUS_NAME[t.status]}`);
   await showInvoice(d.id);
   offerUndo(t.status === 'paid' ? 'فاکتور ساخته شد؛ فروش ثبت شد' : 'فاکتور ساخته شد؛ محصول رزرو شد', async () => { closeSheet(); if (ordUndo) await ordUndo(); await undo(); });
+  } finally { editor.saving = false; }
+}
+
+async function saveDirectInvoice(editor, now) {
+  editor.saving = true;
+  const d = structuredClone(editor.d), t = totals(d);
+  try {
+    if (t.status === 'paid') {
+      d.paidAt ||= now;
+      for (const it of d.items) if (it.cost == null) it.cost = costOf(it, d);
+    } else delete d.paidAt;
+    const c = await linkCustomer(d.customer.name, d.customer.phone);
+    d.customerId = c?.id ?? null;
+    const {saved, previous} = await writeDirectInvoice(d.id, d, editor.original);
+    await load(); S.tab = 'sales'; render();
+    logEvent(`فاکتور ${noFa(saved.no)} را ${editor.edit ? 'به‌روز کرد' : 'ساخت'}؛ ${plain(t.total)} تومان، ${STATUS_NAME[t.status]}`);
+    await showInvoice(saved.id);
+    offerUndo(t.status === 'paid' ? 'فاکتور ساخته شد؛ فروش ثبت شد' : 'فاکتور ساخته شد؛ محصول رزرو شد', async () => {
+      try { await writeDirectInvoice(saved.id, previous, saved, {undo:true}); closeSheet(); await load(); render(); }
+      catch { island('اطلاعات تغییر کرده؛ برگشت خودکار ممکن نیست'); }
+    });
+  } catch (e) {
+    if (e.code === 'invoice-stock') island('موجودی تغییر کرده یا کافی نیست؛ فاکتور را بررسی کنید');
+    else if (e.code === 'invoice-historical-stock') island('تعداد فروش قبل از آخرین شمارش موجودی قابل ویرایش نیست');
+    else if (e.code === 'invoice-conflict') island('فاکتور در جای دیگری تغییر کرده؛ دوباره باز کنید');
+    else island('فاکتور ذخیره نشد؛ وضعیت را بررسی کنید');
+  } finally { editor.saving = false; }
+}
+
+async function saveSiteInvoice(editor, rq, now) {
+  editor.saving = true;
+  const d = structuredClone(editor.d);
+  try {
+    sitePaymentRecord(rq, d, now);
+    d.paidAt = now;
+    for (const it of d.items) if (it.cost == null) it.cost = costOf(it, d);
+    const c = await linkCustomer(d.customer.name, d.customer.phone);
+    d.customerId = c ? c.id : null;
+    const updated = await confirmSitePayment(rq.id, d, now);
+    const ri = S.requests.findIndex(x => x.id === rq.id);
+    if (ri >= 0) S.requests[ri] = updated; else S.requests.push(updated);
+    const i = S.invoices.findIndex(x => x.id === d.id);
+    if (i >= 0) S.invoices[i] = d; else S.invoices.unshift(d);
+    refreshUnits(); S.tab = 'sales'; render();
+    logEvent(`سفارش سایت ${faDigits(rq.code)}: پرداخت و فاکتور ثبت شدند`);
+    await showInvoice(d.id);
+    island('پرداخت و فاکتور ثبت شدند');
+  } catch (e) {
+    if (e.code === 'site-payment-amount') island('مبلغ، محصول‌ها و تعداد باید دقیقاً با سفارش سایت یکی باشند');
+    else if (e.code === 'site-payment-state' || e.name === 'ConstraintError') island('وضعیت سفارش تغییر کرده؛ سفارش را دوباره باز کنید');
+    else island('ثبت پرداخت کامل نشد؛ وضعیت سفارش را بررسی کنید');
   } finally { editor.saving = false; }
 }
 
@@ -1133,7 +1192,7 @@ function viewSettings() {
   for (const m of metals) {
     if ((st.suppliers[m.id] || m.supplier) !== 'self') continue;
     h += numCell('price:' + m.id, m.name, 'تومان', st.prices[m.id] ?? null);
-    if (S.market && S.market[m.id]) h += `<div class="cell sub"><span class="sec">${say(`بازار امروز ${plain(S.market[m.id].p)} تومان`)}</span><button class="pill" data-act="market:${m.id}">استفاده</button></div>`;
+    if (S.market?.[m.id]) h += `<div class="cell sub"><span class="sec">${marketLabel(m.id)}</span><button class="pill" data-act="market-preview:${m.id}">اثر تغییر نرخ</button></div>`;
   }
   h += `</div><div class="stitle">فلز را چه کسی می‌دهد؟</div><div class="group enter">${metals.map(m => {
     const sup = st.suppliers[m.id] || m.supplier;
@@ -1280,7 +1339,7 @@ function inlineFix(d) {
     else if (m.key === 'markup') out.push(field('markup', 'ضریب متریال', '×', null, 'روی فلزی که خودتان می‌دهید و سنگ.', true));
     else if (m.key === 'cast') out.push(field('cast', 'ریخته‌گری هر گرم', 'تومان', null, 'برای همهٔ قطعه‌های ریختگی.'));
     else if (m.key === 'hourly') out.push(field('hourly', 'ارزش هر ساعت کار تیم', 'تومان', null, 'برای همهٔ کارهای دستی تیم به کار می‌رود.'));
-    else if (m.key.startsWith('price:')) { const id = m.key.slice(6); out.push(field(m.key, `قیمت روز هر گرم ${matOf(id).name}`, 'تومان', null, S.market && S.market[id] ? `${say(`بازار امروز ${plain(S.market[id].p)} تومان`)} <button class="link" data-act="market:${id}">همین</button>` : '')); }
+    else if (m.key.startsWith('price:')) { const id = m.key.slice(6); out.push(field(m.key, `قیمت روز هر گرم ${matOf(id).name}`, 'تومان', null, S.market && S.market[id] ? `${marketLabel(id)} <button class="link" data-act="market:${id}">همین</button>` : '')); }
   }
   return out.length ? `<p class="lab2">برای کامل شدن قیمت این‌ها هم لازم است</p>${out.join('')}` : '';
 }
@@ -1491,8 +1550,11 @@ async function siteOrderAct(act) {
   if (act === 'copyaddr') { const a = q.address || {}; try { await navigator.clipboard.writeText(`${a.recipient}\n${a.phone}\n${a.city}، ${a.address}\nکد پستی ${a.postal}`); island('نشانی کپی شد'); } catch { island('کپی نشد'); } return; }
   if (act === 'paid') {
     // The invoice editor opens with the order's pieces, prices and shipping; Servin checks and saves.
+    if (q.invoiceId || (q.stage ?? 'await') !== 'await') return island('وضعیت سفارش تغییر کرده؛ دوباره باز کنید');
+    if ((q.items || []).some(l => !S.products.some(p => p.id === l.productId))) return island('ابتدا همگام‌سازی محصول‌های سفارش را کامل کنید');
     openInvoice(null, null, { id: null, name: q.name, phone: q.phone || '' }); S.inv.fromReq = q.id;
     const d = S.inv.d;
+    d.id = 'site-' + q.id; d.siteOrderId = q.id;
     d.items = (q.items || []).map(l => { const p = S.products.find(x => x.id === l.productId); const base = p ? itemOf(p) : { productId: null, title: l.title, detail: '', price: l.price, listPrice: l.price };
       return { ...base, price: l.price, listPrice: l.price, qty: l.qty || 1, title: orderLine({ ...l, qty: 1 }), detail: base.detail }; });
     d.shipping = q.shipping || null; d.paid = q.total; d.note = `سفارش ${q.code} از سایت`;
@@ -1604,6 +1666,30 @@ function openBrandPhotos() {
           ${full ? '' : `<label class="addph"><input type="file" accept="image/*" ${s.count - ids.length > 1 ? 'multiple' : ''} data-bphoto="${s.id}" hidden>${svg('plus')}<small>عکس</small></label>`}</div></div></div>`; }).join('')}
     <p class="foot">عکس‌ها به ترتیب همان شماره‌ها روی سایت می‌آیند؛ برای عوض کردن ترتیب، یکی را حذف و دوباره اضافه کنید. حداکثر چند ساعت بعد روی سایت دیده می‌شوند.</p>`);
 }
+function marketLabel(id) {
+  const state = marketFreshness(S.market, id);
+  const warning = { stale: '؛ نرخ قدیمی است', unknown: '؛ زمان نرخ نامطمئن است', fresh: '' }[state];
+  return say(`بازار: ${plain(S.market[id].p)} تومان هر گرم${warning}`);
+}
+function openMarketPreview(id) {
+  const quote = S.market?.[id];
+  if (!quote) return;
+  S.marketPreview = quote;
+  const rows = materialRateImpact(S.products, S.settings, id, quote.p);
+  const changed = rows.filter(({ previous, next }) => previous.final !== next.final || previous.cost !== next.cost);
+  const amount = n => n == null ? '—' : `${iso(fmt(n))} تومان`;
+  openSheet(`<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button></div>
+    <h2 class="q">اثر نرخ ${matOf(id).name} بر قیمت‌ها</h2>
+    <p class="foot">${marketLabel(id)}. منبع: ${esc(S.market.source)}. زمان نرخ: ${quote.quotedAt ? say(quote.quotedAt) : 'نامشخص'}.</p>
+    <p class="foot">نرخ ذخیره‌شده: ${amount(S.settings.prices[id])} برای هر گرم. پذیرش نرخ، قیمت تأییدشدهٔ محصولات را عوض نمی‌کند.</p>
+    <div class="group">${changed.map(({ p, approved, previous, next }) => `<div class="cell"><span class="c-main">
+      <b>${esc(p.title || p.sub || 'بی‌نام')}</b><small>تأییدشده: ${amount(approved)}</small>
+      <small>${next.manualFinal ? 'قیمت دستی ثابت' : 'پیشنهاد فرمول'}: ${amount(previous.final)} ← ${amount(next.final)}</small>
+      <small>هزینهٔ ساخت و مواد: ${amount(previous.cost)} ← ${amount(next.cost)}</small>
+    </span></div>`).join('')}</div>
+    ${changed.length ? '' : '<p class="foot">قیمت قابل محاسبه‌ای تغییر نمی‌کند. قیمت‌های دستی ثابت‌اند.</p>'}
+    <div class="ed-foot"><button class="btn ghost" data-close>بعداً</button><button class="btn" data-act="market-accept:${id}">پذیرش نرخ</button></div>`);
+}
 function openDrift() {
   const list = drifted(S.products, S.settings);
   if (!list.length) return;
@@ -1683,16 +1769,13 @@ async function exportCatalog() {
 }
 async function importAll(file) {
   try {
-    const data = JSON.parse(await file.text());
-    if (data.app !== 'seenzhin') throw 0;
+    const { records, settings } = await prepareBackup(JSON.parse(await file.text()));
     if (!confirm('داده‌های این دستگاه با فایل پشتیبان جایگزین شود؟')) return;
-    await db.clear('products'); await db.clear('photos');
-    for (const ph of data.photos || []) await db.put('photos', { id: ph.id, blob: await (await fetch(ph.data)).blob() });
-    await db.putMany('products', data.products || []);
-    for (const k of ['invoices', 'customers', 'orders', 'expenses', 'requests']) if (data[k]) { await db.clear(k); await db.putMany(k, data[k]); }
-    await db.set('settings', data.settings);
+    await restoreLocalBackup(records, settings);
     location.reload();
-  } catch { island('این فایل پشتیبان سین‌ژین نیست'); }
+  } catch (error) {
+    island(error.code === 'restore-sync-active' ? 'برای بازیابی، از مرورگر جداگانه و بدون حساب همگام‌سازی استفاده کنید' : 'بازیابی انجام نشد؛ داده‌های قبلی حفظ شدند');
+  }
 }
 
 // ---------- events ----------
@@ -1708,10 +1791,14 @@ async function doAct(a) {
   if (a === 'requests') { S.sv = 'ord'; return goTab('sales'); }
   if (a.startsWith('order:')) { const o = S.orders.find(x => x.id === a.slice(6)); return o && openOrder(o); }
   if (a.startsWith('edit:')) return openEditor(S.products.find(p => p.id === a.slice(5)));
-  if (a.startsWith('market:')) {
-    const m = a.slice(7);
+  if (a.startsWith('market-preview:') || (a.startsWith('market:') && !S.ed)) return openMarketPreview(a.split(':')[1]);
+  if (a.startsWith('market:') || a.startsWith('market-accept:')) {
+    const m = a.split(':')[1];
     if (!S.market || !S.market[m]) return;
+    if (a.startsWith('market-accept:') && S.market[m] !== S.marketPreview) return openMarketPreview(m);
     const undo = await snap({ settings: true });
+    if (a.startsWith('market-accept:')) closeSheet();
+    (S.settings.priceSources ||= {})[m] = { source: S.market.source, publishedAt: S.market[m].publishedAt, quotedAt: S.market[m].quotedAt };
     S.settings.prices[m] = S.market[m].p; S.settings.pricesAt[m] = Date.now();
     await saveSettings(); render(); if (S.ed) drawEditor();
     logEvent(`قیمت ${m === 'silver' ? 'نقره' : 'طلا'} را از بازار گذاشت: ${plain(S.settings.prices[m])} تومان`);
@@ -1920,7 +2007,9 @@ function bind() {
     }
     if (ds.sell) { const id = ds.sell; await closeEditor(); return openInvoice(null, id); }
     if (ds.iview) return showInvoice(ds.iview);
-    if (ds.iedit) { const inv = S.invoices.find(i => i.id === ds.iedit); if (S.requests.some(q => isOrder(q) && q.invoiceId === inv?.id)) return island('فاکتور سفارش پرداخت‌شده سایت قابل ویرایش مستقیم نیست'); return openInvoice(inv); }
+    if (ds.iedit) { const inv = S.invoices.find(i => i.id === ds.iedit);
+      if (inv && (inv.siteOrderId || S.requests.some(q => isOrder(q) && q.invoiceId === inv.id))) return island('فاکتور سفارش سایت به پرداخت وصل است؛ ویرایش مستقیم مجاز نیست');
+      return openInvoice(inv); }
     if ('ishare' in ds && S.preview) {
       const blob = await new Promise(r => S.preview.cv.toBlob(r, 'image/png'));
       const file = new File([blob], `seenzhin-${S.preview.inv.no}.png`, { type: 'image/png' });
@@ -1930,15 +2019,14 @@ function bind() {
     if ('iprint' in ds && S.preview) { $('#print').innerHTML = `<img src="${S.preview.cv.toDataURL('image/png')}" alt="">`; setTimeout(() => window.print(), 100); return; }
     if (S.inv) {
       const d = S.inv.d;
-      const siteLocked = S.requests.some(q => isOrder(q) && (q.id === S.inv.fromReq || q.invoiceId === d.id));
       if ('ipreview' in ds) return previewInvoiceDraft();
-      if (ds.ireset != null && !siteLocked) { const it = d.items[Number(ds.ireset)]; if (it) it.price = it.listPrice; return drawInvoice(); }
-      if (ds.itog && !siteLocked && !d.orderId) {
+      if (ds.ireset != null && !d.siteOrderId) { const it = d.items[Number(ds.ireset)]; if (it) it.price = it.listPrice; return drawInvoice(); }
+      if (ds.itog && !d.siteOrderId && !d.orderId) {
         const i = d.items.findIndex(x => x.productId === ds.itog);
         if (i >= 0) d.items.splice(i, 1); else { const p = S.products.find(x => x.id === ds.itog); if (p) d.items.push(itemOf(p)); }
         return drawInvoice();
       }
-      if ('ifull' in ds && !siteLocked) { d.paid = totals({ ...d, paid: 0 }).total; return drawInvoice(); }
+      if ('ifull' in ds) { d.paid = totals({ ...d, paid: 0 }).total; return drawInvoice(); }
       if ('isave' in ds) return saveInvoice();
       if ('idel' in ds) {
         const undo = await snap({ invoices: [d.id] });
@@ -2116,7 +2204,7 @@ function pendingSetting(key, v) {
   else if (kind === 'hlevel') (S.settings.hoursByLevel ||= {})[a] = v;
   else if (kind === 'prep') (S.settings.prep ||= { ...DEFAULT_PREP })[a] = v;
   else if (kind === 'ship') { const sh = S.settings.shop ||= {}; sh[{ tehran: 'shipTehran', other: 'shipOther', free: 'freeOver' }[a]] = v; if (sh.open && payMissing(sh).length) sh.open = false; }
-  else if (kind === 'price') { S.settings.prices[a] = v; S.settings.pricesAt[a] = v == null ? null : Date.now(); }
+  else if (kind === 'price') { S.settings.prices[a] = v; S.settings.pricesAt[a] = v == null ? null : Date.now(); if (S.settings.priceSources) delete S.settings.priceSources[a]; }
   else S.settings.factors[a][b] = v;
   if (S.ed) { const r = price(S.ed.d, S.settings), box = $('.ed-price'); if (box) { box.classList.toggle('ok', r.complete); box.querySelector('b').innerHTML = priceTag(r); } }
   clearTimeout(pendingSetting.t);

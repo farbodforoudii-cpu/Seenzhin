@@ -1,3 +1,4 @@
+import { totals } from './invoice.js';
 // Requests from the website (docs/SITE-CONTRACT.md §2). They arrive through sync; Servin turns each into an order,
 // an invoice or an answer. Nothing happens to money or prices by itself.
 export const REQ_TYPE = { custom: 'سفارش اختصاصی', buy: 'خرید', question: 'سؤال' };
@@ -29,3 +30,22 @@ export function orderTodo(q, receipts) {
 }
 // Receipt vs order: the amount should equal the order's total.
 export const receiptMatch = (r, q) => Math.round(+r.amount) === Math.round(+q.total);
+
+// A site payment must settle exactly the server's frozen order, without changing its lines.
+// This guards the local transaction; the server sync still needs its own concurrency controls.
+export function sitePaymentRecord(q, invoice, now = Date.now()) {
+  const err = code => { throw Object.assign(new Error(code), { code }); };
+  if (!isOrder(q) || (q.stage ?? 'await') !== 'await' || q.invoiceId ||
+      ['archived', 'spam'].includes(q.status)) err('site-payment-state');
+  if (invoice.id !== 'site-' + q.id || invoice.siteOrderId !== q.id) err('site-payment-state');
+  const want = q.items || [], got = invoice.items || [];
+  const t = totals(invoice);
+  if (!want.length || want.length !== got.length || !Number.isSafeInteger(q.total) || q.total <= 0 ||
+      t.total !== q.total || t.paid !== q.total || (invoice.shipping || 0) !== (q.shipping || 0) ||
+      (invoice.discount || 0) !== 0 ||
+      want.some((line, i) => !line.productId || got[i].productId !== line.productId ||
+        got[i].price !== line.price || (got[i].qty || 1) !== (line.qty || 1))) err('site-payment-amount');
+  const at = new Date(now).toISOString();
+  return { ...q, status: 'invoice', invoiceId: invoice.id, stage: 'paid',
+    stageAt: { ...(q.stageAt || {}), paid: at }, updatedAt: at };
+}

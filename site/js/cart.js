@@ -65,7 +65,9 @@ export function checkAddress(f) {
   if (String(f.note || '').length > 500) e.note = 'توضیح کوتاه‌تر باشد (تا ۵۰۰ حرف).';
   return e;
 }
+export const canCheckout = lines => lines.length > 0 && lines.every(l => !l.gone);
 export function orderPayload(lines, f) {
+  if (!canCheckout(lines)) throw new Error('cart changed');
   return {
     items: lines.filter(l => !l.gone).map(l => ({ id: l.p.id, kind: l.item.kind, size: l.item.size || '', qty: l.qty, made: !!l.ch.made })),
     region: f.region,

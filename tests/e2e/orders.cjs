@@ -20,8 +20,16 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     // An old invoice with a buyer typed by hand, from before customers existed.
     await put('invoices', { id: 'old1', no: '1405-001', date: Date.now() - 5 * 864e5, paidAt: Date.now() - 5 * 864e5, items: [{ title: 'گوشواره', price: 2000000 }], paid: 2000000, customer: { name: 'مینا آزمایشی', phone: '۰۹۱۲۰۰۰۰۰۰۰' }, note: '' });
   });
-  await pg.reload(); await pg.waitForTimeout(1200);
-  const read = st => pg.evaluate(st => new Promise(r => { const q = indexedDB.open('seenzhin', 8); q.onsuccess = () => { const g = q.result.transaction(st).objectStore(st).getAll(); g.onsuccess = () => r(g.result); }; }), st);
+  await pg.reload();
+  await pg.waitForFunction(async () => {
+    const { db } = await import('/js/db.js');
+    const invoice = await db.getOne('invoices', 'old1');
+    return invoice?.customerId && (await db.getOne('customers', invoice.customerId))?.name === 'مینا آزمایشی';
+  });
+  const read = st => pg.evaluate(async store => {
+    const { db } = await import('/js/db.js');
+    return db.all(store);
+  }, st);
   let cs = await read('customers');
   ok(cs.length === 1 && cs[0].name === 'مینا آزمایشی', 'old buyer became a customer');
   ok((await read('invoices'))[0].customerId === cs[0].id, 'old invoice linked to the customer');
@@ -49,7 +57,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await pg.evaluate(() => { const p = document.querySelector('#sheet .panel'); p.scrollTop = p.scrollHeight; }); await pg.waitForTimeout(200);
   await pg.screenshot({ path: OUT + 'ord-new-bottom.png' });
   // estimate: 10 g × 150,000 × 2 = 3,000,000 + 1,500,000 × 2.8 = 4,200,000 → 7,200,000; cost 3,000,000; deposit max(3.6M, 3M) = 3.6M
-  const ph = await pg.getAttribute('[data-onum="deposit"]', 'placeholder');
+  const deposit = pg.locator('[data-onum="deposit"]');
+  await deposit.waitFor({ state: 'visible', timeout: 5000 });
+  const ph = await deposit.getAttribute('placeholder');
   ok(ph === '3,600,000' || ph === '۳٬۶۰۰٬۰۰۰' || /3.?600.?000|۳.?۶۰۰.?۰۰۰/.test(ph), 'suggested deposit 3.6M, got ' + ph);
   await pg.click('[data-odeposit]'); await pg.waitForTimeout(1500);
   await pg.screenshot({ path: OUT + 'ord-deposit-invoice.png' });

@@ -1,7 +1,7 @@
 // Seenzhin website: router, pages and events. Rules live in catalog.js (tested in Node).
 import { sendRequest, sendSignal, callShop } from './send.js';
 import { fetchLive, mergeLive } from './live.js';
-import { cartAdd, cartSet, cartRemove, cartCount, cartLines, cartTotals, suggestion, checkAddress, orderPayload, checkReceipt, REGIONS, STATUS, stepsOf, cardGroups, orderError } from './cart.js';
+import { cartAdd, cartSet, cartRemove, cartCount, cartLines, cartTotals, suggestion, checkAddress, orderPayload, canCheckout, checkReceipt, REGIONS, STATUS, stepsOf, cardGroups, orderError } from './cart.js';
 import { MONTHS, accountError, checkAccount, cleanPhone, birthOf, birthParts, forgotMessage } from './account.js';
 import {
   normalize, catalogOk, pageFile, filterItems, categoriesOf, related, specs, orderMessage, customRequest, productRequest, ASK_TYPES, extrasOf, prepText, choiceOf, mixable, mixTotal, mixMessage, waLink, igLink, tgLink,
@@ -601,12 +601,13 @@ function cartPage() {
       ${t.made ? `<p class="prep">${prepText(S.prep)} برای قطعه‌هایی که ساخته یا آماده می‌شوند؛ زمان دقیق پس از پرداخت هماهنگ می‌شود.</p>` : ''}</div>
     ${sug ? `<aside class="suggest"><a href="#/p/${encodeURIComponent(sug.id)}">${photo(sug, 0, 'sug-img', true)}</a><div><small>کنار این سفارش</small><b>${esc(sug.title)}</b><span class="price">${shortPrice(sug.price)}</span>
       <small class="muted">قطعه‌ای آماده و کوچک‌تر از سبد شما</small></div><button class="btn" data-addcart="${esc(sug.id)}">${icon('bag')}<span>افزودن</span></button></aside>` : ''}
-    ${S.terms.open ? `<div class="submitbar"><a class="btn primary wide ${ok.length ? '' : 'disabled'}" href="#/checkout" ${ok.length ? '' : 'aria-disabled="true"'}>ادامه: نشانی و پرداخت</a></div>`
+    ${S.terms.open ? `<div class="submitbar"><a class="btn primary wide ${canCheckout(lines) ? '' : 'disabled'}" href="#/checkout" ${canCheckout(lines) ? '' : 'aria-disabled="true"'}>ادامه: نشانی و پرداخت</a></div>`
       : `<div class="done"><h2>خرید در سایت فعلاً بسته است</h2><p>همین فهرست را بفرستید تا سین‌ژین هماهنگ کند.</p>${contactButtons(msg)}</div>`}`;
 }
 function checkout() {
   const head = crumbs([['خانه', '#/'], ['سبد خرید', '#/cart'], ['نشانی و پرداخت']]);
   const lines = cartLines(S.cart, S.items), ok = lines.filter(l => !l.gone);
+  if (lines.some(l => l.gone)) return `${head}${empty('سبد تغییر کرده؛ ابتدا قطعه‌های ناموجود یا بدون قیمت را بررسی کنید.', '<a class="btn" href="#/cart">برگشت به سبد</a>')}`;
   if (!ok.length) return `${head}${empty('سبد خالی است.', `<a class="btn" href="#/shop">مشاهدهٔ فروشگاه</a>`)}`;
   if (!S.terms.open) return `${head}${empty('خرید در سایت فعلاً بسته است.', `<a class="btn" href="#/cart">برگشت به سبد</a>`)}`;
   for (const l of ok) signal('checkout', l.p.id);   // decision 37: started paying (once a day per visitor and piece)
@@ -646,9 +647,12 @@ function checkout() {
     </form>`;
 }
 async function checkoutSubmit(form) {
-  const c = S.co, d = Object.fromEntries(new FormData(form));
+  const c = S.co;
+  if (c.busy) return;
+  const d = Object.fromEntries(new FormData(form));
   c.f = d;
   const lines = cartLines(S.cart, S.items), errors = checkAddress(d);
+  if (!canCheckout(lines)) { c.errors = { _: 'سبد تغییر کرده؛ ابتدا سبد را بررسی کنید.' }; render(); return; }
   if (Object.keys(errors).length) { c.errors = errors; render(); focusFirst('.co-form'); return; }
   c.errors = {}; c.busy = true; render();
   const res = await callShop(S.site.shop, 'shop_order', { p_token: S.acct.token, p: orderPayload(lines, d) });

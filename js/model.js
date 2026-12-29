@@ -225,3 +225,13 @@ export function unitsOf(p, invoices, paidOf) {
   const status = left > 0 ? 'available' : held > 0 ? 'reserved' : 'sold';
   return { stock, left, held, soldAll, sales, status, manual };
 }
+
+// Compare formula outcomes without touching saved product prices or invoices.
+export function materialRateImpact(products, settings, material, rate) {
+  if (!matOf(material) || !Number.isSafeInteger(rate) || rate <= 0) return [];
+  const proposed = { ...settings, prices: { ...settings.prices, [material]: rate } };
+  return products.filter(p => p.status !== 'sold' && p.material === material && supplierOf(settings, material) === 'self').map(p => {
+    const previous = price(p, settings), next = price(p, proposed);
+    return { p, approved: p.approved?.price ?? null, previous, next };
+  });
+}

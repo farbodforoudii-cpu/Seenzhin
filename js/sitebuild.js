@@ -14,7 +14,13 @@ export function buildCatalog(src, now = new Date()) {
   const invoices = (src.sales || []).map(s => ({ items: [{ productId: s.productId, qty: s.qty }], paid: !!s.paid, paidAt: s.at }));
   const units = p => unitsOf(p, invoices, inv => inv.paid);
   // Only an approved price reaches the site (decision 21: the site price changes only after Servin approves).
-  const products = src.products.map(p => ({ ...p, approved: p.approved && Number(p.approved.price) > 0 ? p.approved : undefined }));
-  const items = siteCatalog(products, st, units).map((it, i) => ({ ...it, price: products[i].approved ? products[i].approved.price : null }));
+  const products = src.products.map(p => {
+    const value = Number(p.approved?.price);
+    return { ...p, approved: Number.isFinite(value) && value > 0 ? { price: value } : undefined };
+  });
+  // siteCatalog filters hidden products, so output index is not the source index.
+  // Match by stable product ID; never display another product's approved price.
+  const approvedById = new Map(products.map(p => [p.id, p.approved?.price ?? null]));
+  const items = siteCatalog(products, st, units).map(it => ({ ...it, price: approvedById.get(it.id) ?? null }));
   return catalogFile(items, src.photos || {}, now, st);
 }
