@@ -26,8 +26,12 @@ jobs:
         run: |
           python3 -m http.server 8771 --bind 127.0.0.1 >/tmp/seenzhin-server.log 2>&1 &
           for i in $(seq 1 30); do if curl -fsS http://localhost:8771/ >/dev/null; then break; fi; sleep 1; done
+          failed=0
           for test in servin-flow v2-recovery site-payment inventory-race orders money; do
-            node -r ./tests/e2e/isolate.cjs tests/e2e/"$test".cjs
+            echo "::group::$test"
+            node -r ./tests/e2e/isolate.cjs tests/e2e/"$test".cjs || failed=1
+            echo "::endgroup::"
           done
-          SCHEME=dark node -r ./tests/e2e/isolate.cjs tests/e2e/money.cjs
-          node -r ./tests/e2e/isolate.cjs tests/e2e/site-live.cjs
+          SCHEME=dark node -r ./tests/e2e/isolate.cjs tests/e2e/money.cjs || failed=1
+          node -r ./tests/e2e/isolate.cjs tests/e2e/site-live.cjs || failed=1
+          exit "$failed"

@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const poll=require('./poll.cjs');
 const {chromium} = require('playwright');
 (async()=>{
   const b = await chromium.launch();
@@ -34,7 +35,7 @@ const {chromium} = require('playwright');
   });
   assert.equal((await values()).st.prices.silver,150000);
   await dialog.getByRole('button',{name:'پذیرش نرخ'}).click();
-  await p.waitForFunction(async()=> (await (await import('/js/db.js')).db.get('settings')).prices.silver === 200000);
+  await poll(async()=> (await values()).st.prices.silver===200000);
   assert.deepEqual((await values()).product.approved,{price:7200000,at:1});
   assert.equal((await values()).st.priceSources.silver.quotedAt,'2026-12-10 12:00:00');
   console.log('PASS stale source warning, preview values and explicit rate acceptance preserve approved sale price');

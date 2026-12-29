@@ -1,6 +1,7 @@
 // Custom order end to end: customer, details and estimate, fair deposit, locked metal, making, real weight,
 // delivery and profit; a cancel before and after making starts; old invoice buyers become customers.
 const { chromium } = require('playwright');
+const poll=require('./poll.cjs');
 const OUT = process.env.OUT || '/tmp/seenzhin-shots/';
 require('fs').mkdirSync(OUT, { recursive: true });
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
@@ -21,11 +22,11 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     await put('invoices', { id: 'old1', no: '1405-001', date: Date.now() - 5 * 864e5, paidAt: Date.now() - 5 * 864e5, items: [{ title: 'گوشواره', price: 2000000 }], paid: 2000000, customer: { name: 'مینا آزمایشی', phone: '۰۹۱۲۰۰۰۰۰۰۰' }, note: '' });
   });
   await pg.reload();
-  await pg.waitForFunction(async () => {
+  await poll(()=>pg.evaluate(async () => {
     const { db } = await import('/js/db.js');
     const invoice = await db.getOne('invoices', 'old1');
     return invoice?.customerId && (await db.getOne('customers', invoice.customerId))?.name === 'مینا آزمایشی';
-  });
+  }));
   const read = st => pg.evaluate(async store => {
     const { db } = await import('/js/db.js');
     return db.all(store);
