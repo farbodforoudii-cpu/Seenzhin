@@ -40,7 +40,7 @@ const {chromium} = require('playwright');
   assert.equal((await values()).st.priceSources.silver.quotedAt,'2026-12-10 12:00:00');
   console.log('PASS stale source warning, preview values and explicit rate acceptance preserve approved sale price');
   const atomic=await p.evaluate(async()=>{
-    const {db,restoreLocalBackup,changes}=await import('/js/db.js');
+    const {db,restoreLocalBackup,snapshotLocalBackup,BACKUP_STORES,changes}=await import('/js/db.js');
     const {prepareBackup}=await import('/js/backup.js');
     const records={products:[{id:'p2'}],customers:[{id:'c2'}]};
     const patch=IDBObjectStore.prototype.add;
@@ -61,9 +61,15 @@ const {chromium} = require('playwright');
     changes.onWrite=()=>syncWrites++;
     await restoreLocalBackup(backup.records,backup.settings);
     const after=[(await db.all('products'))[0]?.id,(await db.all('customers'))[0]?.id,(await db.all('photos'))[0]?.blob?.size,(await db.get('settings'))?.marker];
-    return {stopped,blocked,before,after,syncWrites};
+    const all=Object.fromEntries(BACKUP_STORES.map(k=>[k,[]]));
+    const full=await prepareBackup({app:'seenzhin',v:2,...all,settings:{marker:'full'},logo:'data:image/png;base64,eA==',receipts:[{id:'r1'}],log:[{id:'log1'}]});
+    await restoreLocalBackup(full.records,full.settings,full.logo);
+    const exported=await snapshotLocalBackup();
+    let partialRejected=false;
+    try{await prepareBackup({app:'seenzhin',v:2,products:[],settings:{},logo:null});}catch{partialRejected=true;}
+    return {stopped,blocked,before,after,syncWrites,partialRejected,receipt:exported.records.receipts[0].id,log:exported.records.log[0].id,logo:exported.logo.size,settings:exported.settings.marker,secret:Object.hasOwn(exported,'syncKey')};
   });
-  assert.deepEqual(atomic,{stopped:true,blocked:true,before:['p1','c1',200000],after:['p2','c2',1,'new'],syncWrites:0});
+  assert.deepEqual(atomic,{stopped:true,blocked:true,before:['p1','c1',200000],after:['p2','c2',1,'new'],syncWrites:0,partialRejected:true,receipt:'r1',log:'log1',logo:1,settings:'full',secret:false});
   assert.deepEqual(errors,[]);
   console.log('PASS atomic multi-store abort, valid restore with photo, sync account guard and zero sync notifications');
   await b.close();

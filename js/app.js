@@ -1,4 +1,4 @@
-import { db, requestPersistence, restoreLocalBackup, confirmSitePayment, writeDirectInvoice } from './db.js';
+import { db, requestPersistence, restoreLocalBackup, confirmSitePayment, writeDirectInvoice, snapshotLocalBackup } from './db.js';
 import { prepareBackup } from './backup.js';
 import { readMarket, marketFreshness } from './market.js';
 import {
@@ -14,7 +14,7 @@ import { pushState, pushOn, pushOff, pushTest, isIOS } from './push.js';
 import { siteMissing, siteCatalog, catalogFile, siteDemand, siteFunnel } from './site.js';
 import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, BASE_COLLECTIONS, isBaseCollection, autoCollection, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing, POLICY_PARTS, BRAND_SLOTS, BRAND_TIPS, siteBrand } from './shopopts.js';
 import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch, sitePaymentRecord } from './requests.js';
-import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, metalBought, recurringDue } from './money.js';
+import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, invoiceCostOf, metalBought, recurringDue } from './money.js';
 import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, productOrderSpec, depositBalance, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts, trackToken, trackUrl, trackMessage } from './orders.js';
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
@@ -152,6 +152,7 @@ async function boot() {
   await allOnSite();
   await oldRoles();
   await linkOldInvoices();
+  S.ready = true; render();
   loadMarket();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     // A new version takes over → reload once, so both phones are always on the latest app without reopening.
@@ -246,6 +247,7 @@ async function loadMarket() {
 // ---------- shell ----------
 const TABS = [['home', 'ویترین'], ['sales', 'فروش'], ['money', 'مالی'], ['analysis', 'تحلیل'], ['settings', 'تنظیمات']];
 function render() {
+  if (!S.ready) return; // startup migrations finish before the user can edit settings or products
   $('#tabs').innerHTML = `<div class="inner">${TABS.map(([id, n]) => `<button class="${S.tab === id ? 'on' : ''}" data-tab="${id}">${svg(id)}<span>${n}</span></button>`).join('')}</div>`;
   const v = $('#view');
   v.innerHTML = S.tab === 'home' ? viewHome() : S.tab === 'sales' ? viewSales() : S.tab === 'money' ? viewMoney() : S.tab === 'analysis' ? viewAnalysis() : viewSettings();
@@ -1043,12 +1045,7 @@ function demandBox() {
 
 // ---------- money: what came in, what went out, what stayed (per Jalali month) ----------
 // Making cost of a sold item: frozen on the invoice when it was settled; older ones fall back to today's formula.
-function costOf(it, inv) {
-  if (it.cost != null) return it.cost;
-  if (it.productId) { const p = S.products.find(x => x.id === it.productId); return p ? price(p, S.settings).cost : null; }
-  if (inv.orderId) { const o = S.orders.find(x => x.id === inv.orderId); return o ? (o.stage === 'cancelled' ? o.spentCost ?? null : orderPrice(o, S.settings).cost) : null; }
-  return null;
-}
+const costOf = (it, inv) => invoiceCostOf(it, inv, S);
 async function putExpense(e) {
   e.updatedAt = Date.now(); e.createdAt ||= e.updatedAt;
   await db.put('expenses', e);
@@ -1747,9 +1744,11 @@ async function save() {
 
 // ---------- backup ----------
 async function exportAll() {
-  const photos = [];
-  for (const ph of await db.all('photos')) photos.push({ id: ph.id, data: await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(ph.blob); }) });
-  const blob = new Blob([JSON.stringify({ app: 'seenzhin', v: 1, at: Date.now(), settings: S.settings, products: S.products, invoices: S.invoices, customers: S.customers, orders: S.orders, expenses: S.expenses, requests: S.requests, photos })], { type: 'application/json' });
+  const snap = await snapshotLocalBackup();
+  const dataURL = blob => new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});
+  const photos = await Promise.all(snap.records.photos.map(async ph=>({id:ph.id,data:await dataURL(ph.blob)})));
+  const logo = snap.logo ? await dataURL(snap.logo) : null;
+  const blob = new Blob([JSON.stringify({ app: 'seenzhin', v: 2, at: Date.now(), ...snap.records, settings: snap.settings || defaultSettings(), photos, logo })], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `seenzhin-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -1769,9 +1768,9 @@ async function exportCatalog() {
 }
 async function importAll(file) {
   try {
-    const { records, settings } = await prepareBackup(JSON.parse(await file.text()));
+    const { records, settings, logo } = await prepareBackup(JSON.parse(await file.text()));
     if (!confirm('داده‌های این دستگاه با فایل پشتیبان جایگزین شود؟')) return;
-    await restoreLocalBackup(records, settings);
+    await restoreLocalBackup(records, settings, logo);
     location.reload();
   } catch (error) {
     island(error.code === 'restore-sync-active' ? 'برای بازیابی، از مرورگر جداگانه و بدون حساب همگام‌سازی استفاده کنید' : 'بازیابی انجام نشد؛ داده‌های قبلی حفظ شدند');
@@ -1839,7 +1838,7 @@ function bind() {
     }
     if (ds.sup) { const undo = await snap({ settings: true }); S.settings.suppliers[ds.sup] = ds.val; await saveSettings(); render(); return offerUndo('ذخیره شد', undo); }
     if (ds.round != null) { const undo = await snap({ settings: true }); S.settings.rounding = Number(ds.round); await saveSettings(); render(); return offerUndo('ذخیره شد', undo); }
-    if ('export' in ds) return exportAll();
+    if ('export' in ds) { try { await exportAll(); } catch { island('فایل پشتیبان ساخته نشد؛ دوباره امتحان کنید'); } return; }
     if ('sitecat' in ds) return exportCatalog();
     if ('signin' in ds) {
       const u = $('#su').value, p = $('#sp').value;

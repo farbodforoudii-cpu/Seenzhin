@@ -60,8 +60,21 @@ export async function requestPersistence() {
   return false;
 }
 
+// Consistent export: capture one readonly transaction, never export sync credentials or queues.
+export const BACKUP_STORES = ['products','photos','invoices','customers','orders','expenses','requests','receipts','signals','log'];
+export async function snapshotLocalBackup() {
+  const database = await open();
+  return new Promise((resolve,reject)=>{
+    const tx=database.transaction(['kv',...BACKUP_STORES],'readonly');
+    const kv=tx.objectStore('kv');
+    const settings=kv.get('settings'),logo=kv.get('logo');
+    const rows=Object.fromEntries(BACKUP_STORES.map(name=>[name,tx.objectStore(name).getAll()]));
+    tx.oncomplete=()=>resolve({records:Object.fromEntries(Object.entries(rows).map(([name,r])=>[name,r.result])),settings:settings.result,logo:logo.result??null});
+    tx.onabort=()=>reject(tx.error||new Error('backup interrupted'));
+  });
+}
 // A local restore must replace all included stores together and must not enqueue sync writes.
-export async function restoreLocalBackup(records, settings) {
+export async function restoreLocalBackup(records, settings, logo) {
   const database = await open();
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(['kv', ...Object.keys(records)], 'readwrite');
@@ -79,6 +92,7 @@ export async function restoreLocalBackup(records, settings) {
           for (const row of rows) store.add(row);
         }
         if (settings !== undefined) kv.put(settings, 'settings');
+        if (logo !== undefined) { if (logo === null) kv.delete('logo'); else kv.put(logo, 'logo'); }
       } catch (error) {
         failure = error;
         transaction.abort();

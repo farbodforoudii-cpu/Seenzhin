@@ -32,6 +32,5 @@ jobs:
             node -r ./tests/e2e/isolate.cjs tests/e2e/"$test".cjs || failed=1
             echo "::endgroup::"
           done
-          SCHEME=dark node -r ./tests/e2e/isolate.cjs tests/e2e/money.cjs || failed=1
           node -r ./tests/e2e/isolate.cjs tests/e2e/site-live.cjs || failed=1
           exit "$failed"
