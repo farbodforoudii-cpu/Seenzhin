@@ -6,18 +6,18 @@ import {
 import { fmt, fmtDec, iso, parseNum, esc, faDigits, short, shortParts } from './format.js';
 import { insights, suggestInvoice, marketGap, shownPrice, jobsFor, roleMix } from './analysis.js';
 import { renderCertificate, certNumber } from './certificate.js';
-import { totals, nextNumber, noFa, STATUS_NAME, renderInvoice } from './invoice.js';
+import { totals, nextNumber, noFa, STATUS_NAME, renderInvoice, invoiceError } from './invoice.js';
 import { sync } from './sync.js';
 import { pushState, pushOn, pushOff, pushTest, isIOS } from './push.js';
 import { siteMissing, siteCatalog, catalogFile, siteDemand, siteFunnel } from './site.js';
 import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, BASE_COLLECTIONS, isBaseCollection, autoCollection, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing, POLICY_PARTS, BRAND_SLOTS, BRAND_TIPS, siteBrand } from './shopopts.js';
 import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch } from './requests.js';
 import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, metalBought, recurringDue } from './money.js';
-import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts, trackToken, trackUrl, trackMessage } from './orders.js';
+import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, productOrderSpec, depositBalance, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts, trackToken, trackUrl, trackMessage } from './orders.js';
 
 // Design rules shared with hesab-man / Life-os: logic → numbers → trend; one big number with one sentence;
 // short numbers («۷٫۹ میلیون»); details only on request; every percentage says what it divides.
-const APP_VERSION = '۴۵';
+const APP_VERSION = '۴۸';
 const S = { settings: null, products: [], invoices: [], tab: 'home', filter: 'all', market: null, ed: null, inv: null, logo: null };
 const urls = new Map();
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -86,7 +86,9 @@ function offerUndo(text, restore) {
 // ---------- back: the arrow, a swipe from left to right (like iPhone), or Escape ----------
 function goBack() {
   if ($('#sheet').classList.contains('open')) {
+    if (S.inv?.saving) return;
     if (S.ed && S.ed.step < 4 && prevStep(S.ed) != null) { S.ed.step = prevStep(S.ed); drawEditor(); $('#sheet .panel').scrollTop = 0; return; }
+    if (S.inv?.draftPreview) { S.inv.draftPreview = false; return drawInvoice(); }
     S.inv = null; S.preview = null;
     if (S.ed) return closeEditor();
     const wasOrd = S.ord || S.cust || S.exp || S.req; S.ord = null; S.cust = null; S.exp = null; S.req = null;
@@ -413,6 +415,7 @@ function viewAnalysis() {
 
 // ---------- sales: invoices ----------
 const DAY = 864e5;
+const tomanLine = it => say(`${fmt((it.price || 0) * (it.qty || 1))} تومان`);
 const itemOf = p => ({
   listPrice: shownPrice(p, S.settings),
   sub: p.sub, material: p.material, weight: supplierOf(S.settings, p.material) === 'self' ? p.weight : null, level: p.level,
@@ -430,7 +433,7 @@ function openInvoice(inv, productId, cust) {
 }
 function invSum(d) {
   const t = totals(d);
-  return `<span class="c-main"><small>مبلغ کل</small><b>${iso(fmt(t.total))} تومان</b></span>${t.paid && t.remaining ? `<span class="sec">${say(`مانده ${plain(t.remaining)}`)}</span>` : t.total && t.paid >= t.total ? '<span class="st st-paid">تسویه</span>' : ''}`;
+  return `<span class="c-main"><small>مبلغ کل</small><b>${iso(fmt(t.total))} تومان</b></span>${t.remaining ? `<span class="sec">${say(`مانده ${plain(t.remaining)}`)}</span>` : t.total && t.paid >= t.total ? '<span class="st st-paid">تسویه</span>' : ''}`;
 }
 // Under an item's sale price: how it compares with the shop-window price.
 function saleNote(it) {
@@ -442,16 +445,18 @@ function saleNote(it) {
 // Pick products; the app already knows each one's price, metal and weight. Servin types only shipping,
 // discount and the amount received. Buyer and note are optional and folded away.
 function drawInvoice() {
-  const d = S.inv.d, panel = $('#sheet .panel');
+  const d = S.inv.d, panel = $('#sheet .panel'), siteLocked = S.requests.some(q => isOrder(q) && (q.id === S.inv.fromReq || q.invoiceId === d.id));
   const chosen = new Set(d.items.map(i => i.productId).filter(Boolean));
-  const sellable = S.products.filter(p => (unitsFor(p).left > 0 || chosen.has(p.id)) && shownPrice(p, S.settings) != null);
+  const sellable = siteLocked || d.orderId ? [] : S.products.filter(p => (unitsFor(p).left > 0 || chosen.has(p.id)) && shownPrice(p, S.settings) != null);
   const names = [...new Set([...S.customers.map(c => c.name), ...S.invoices.map(i => i.customer && i.customer.name)].filter(Boolean))];
   const t = totals(d);
-  const nf = (key, label, val, ph) => `<label class="cell"><span>${label}</span><input class="bare" data-inum="${key}" inputmode="numeric" placeholder="${ph}" value="${val == null ? '' : fmt(val)}"><em class="u">تومان</em></label>`;
+  const nf = (key, label, val, ph) => `<label class="cell"><span>${label}</span><input class="bare" data-inum="${key}" ${siteLocked ? 'readonly' : ''} inputmode="numeric" placeholder="${ph}" value="${val == null ? '' : fmt(val)}"><em class="u">تومان</em></label>`;
   let h = `<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button><span class="sec">${noFa(d.no)}</span></div>
     <h2 class="q">فاکتور فروش</h2>
     <p class="qn"><span class="n">۱</span>محصول را انتخاب کنید</p>`;
-  if (sellable.length) {
+  if (siteLocked) h += '<p class="foot">مبلغ و اقلام سفارش ثبت‌شده سایت ثابت هستند؛ برای فروش مستقیم، قیمت نهایی قابل تغییر است.</p>';
+  else if (d.orderId) h += '<p class="foot">محصول از سفارش اختصاصی آمده؛ قیمت نهایی فروش قابل تغییر است.</p>';
+  else if (sellable.length) {
     h += `<div class="sel">${sellable.map(p => { const on = chosen.has(p.id), ph = p.photos && p.photos[0] && urls.get(p.photos[0]);
       return `<button class="sel-i ${on ? 'on' : ''}" data-itog="${p.id}">${ph ? `<img src="${ph}" alt="">` : `<i class="noph">${esc(p.sub || '')}</i>`}<span class="tick">✓</span>
         <b>${esc(p.title || p.sub || 'محصول')}</b><small>${short(shownPrice(p, S.settings))}</small></button>`; }).join('')}</div>`;
@@ -463,22 +468,24 @@ function drawInvoice() {
     h += `<div class="group calcbox">${d.items.map((it, i) => {
       const list = it.listPrice ?? it.price;
       return `<div class="cell col"><div class="crow"><span class="c-main"><b>${esc(it.title)}</b><small>${esc(it.detail || '')}</small></span></div>
-        <label class="sale"><span>قیمت فروش در این فاکتور</span><input class="bare amt-in" data-inum="item:${i}:price" inputmode="numeric" value="${it.price == null ? '' : fmt(it.price)}"><em class="u">تومان</em></label>
-        <small class="sale-note" data-note="${i}">${saleNote(it)}</small></div>`;
+        <label class="sale"><span>قیمت نهایی فروش (هر عدد)</span><input class="bare amt-in" data-inum="item:${i}:price" ${siteLocked ? 'readonly' : ''} inputmode="numeric" value="${it.price == null ? '' : fmt(it.price)}"><em class="u">تومان</em></label>
+        <div class="sale"><span>تعداد</span><input class="bare amt-in" data-inum="item:${i}:qty" ${siteLocked || d.orderId ? 'readonly' : ''} inputmode="numeric" value="${fmt(it.qty || 1)}"></div>
+        <small class="sale-note" data-note="${i}">${saleNote(it)} · جمع ردیف: ${tomanLine(it)}</small>
+        ${!siteLocked && Number.isSafeInteger(it.listPrice) && it.listPrice > 0 ? `<button class="chip" data-ireset="${i}">بازگرداندن قیمت پیش‌فرض</button>` : ''}</div>`;
     }).join('')}
       <div class="cell"><span class="sec">جمع محصولات</span><b class="amt" id="inv-sub">${iso(fmt(t.subtotal))}</b></div></div>
     <p class="foot">قیمت هر محصول از ویترین می‌آید؛ اگر ارزان‌تر یا گران‌تر فروختید، همین‌جا عوضش کنید. فقط برای همین فروش است.</p>`;
   }
   h += `<p class="qn"><span class="n">۲</span>ارسال، تخفیف و دریافتی</p>
     <div class="group">${nf('shipping', 'هزینهٔ ارسال', d.shipping, 'ندارد')}${nf('discount', 'تخفیف', d.discount, 'ندارد')}${nf('paid', 'دریافت‌شده', d.paid, 'هنوز هیچ')}</div>
-    ${t.total ? `<div class="chips quick"><button class="chip" data-ifull>همهٔ مبلغ را گرفتم</button></div>` : ''}
+    ${t.total && !siteLocked ? `<div class="chips quick"><button class="chip" data-ifull>همهٔ مبلغ را گرفتم</button></div>` : ''}
     <details class="explain more" ${d.customer.name || d.customer.phone || d.note ? 'open' : ''}><summary>نام مشتری و یادداشت (اختیاری)</summary>
       <div class="group">
         <label class="cell"><span>نام</span><input class="bare txt" data-itext="customer.name" list="custs" placeholder="نام مشتری" value="${esc(d.customer.name)}"></label>
         <label class="cell"><span>تلفن</span><input class="bare txt" data-itext="customer.phone" inputmode="tel" placeholder="اختیاری" value="${esc(d.customer.phone)}"></label>
         <label class="cell"><span>یادداشت</span><input class="bare txt" data-itext="note" placeholder="مثلاً زمان تحویل" value="${esc(d.note)}"></label></div>
       <datalist id="custs">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></details>
-    <div class="ed-foot inv-foot"><div class="inv-sum">${invSum(d)}</div>${S.inv.edit ? `<button class="btn ghost danger" data-idel>حذف</button>` : ''}<button class="btn" data-isave>ساخت فاکتور</button></div>`;
+    <div class="ed-foot inv-foot"><div class="inv-sum">${invSum(d)}</div>${S.inv.edit ? `<button class="btn ghost danger" data-idel>حذف</button>` : ''}<button class="btn ghost" data-ipreview>پیش‌نمایش</button><button class="btn" data-isave>${S.inv.edit ? 'ذخیره تغییرات' : 'ثبت فاکتور'}</button></div>`;
   panel.innerHTML = h;
 }
 const loadImg = src => new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
@@ -492,6 +499,17 @@ async function invoiceImage(inv) {
   });
   for (const it of items) if (it.photo) ph[it.photo] = await loadImg(urls.get(it.photo));
   return renderInvoice({ ...inv, items }, { ...(S.settings.brand || {}) }, logo, id => ph[id] || null);
+}
+async function previewInvoiceDraft() {
+  const editor = S.inv;
+  if (!editor || editor.saving || editor.draftPreview) return;
+  const error = invoiceError(editor.d); if (error) return island(error);
+  editor.draftPreview = true;
+  const cv = await invoiceImage(structuredClone(editor.d));
+  if (S.inv !== editor || !editor.draftPreview) return;
+  $('#sheet .panel').innerHTML = `<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button><span class="sec">پیش‌نمایش؛ هنوز ثبت نشده</span></div>
+    <img class="inv-img" src="${cv.toDataURL('image/png')}" alt="پیش‌نمایش فاکتور">
+    <div class="ed-foot"><button class="btn ghost" data-back>ویرایش فاکتور</button><button class="btn" data-isave>ثبت نهایی</button></div>`;
 }
 // Decision 37: the piece certificate, shown like an invoice (same share and print buttons).
 async function showCertificate(d) {
@@ -515,12 +533,24 @@ async function showInvoice(id) {
   S.preview = { inv, cv };
   $('#sheet .panel').innerHTML = `<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button><span class="sec">${noFa(inv.no)}</span></div>
     <img class="inv-img" src="${cv.toDataURL('image/png')}" alt="فاکتور">
-    <div class="ed-foot"><button class="btn ghost" data-iedit="${inv.id}">ویرایش</button><button class="btn ghost" data-iprint>چاپ یا PDF</button><button class="btn" data-ishare>ارسال تصویر</button></div>`;
+    <div class="ed-foot">${S.requests.some(q => isOrder(q) && q.invoiceId === inv.id) ? '' : `<button class="btn ghost" data-iedit="${inv.id}">ویرایش قیمت و فاکتور</button>`}<button class="btn ghost" data-iprint>چاپ یا PDF</button><button class="btn" data-ishare>ارسال تصویر</button></div>`;
 }
 async function saveInvoice() {
-  const d = S.inv.d, now = Date.now();
-  // Say exactly what is missing, one thing at a time.
-  if (!d.items.length) return island('یک محصول را از بالا انتخاب کنید');
+  const editor = S.inv;
+  if (!editor || editor.saving) return;
+  const d = editor.d, now = Date.now();
+  const rq = editor.fromReq && S.requests.find(x => x.id === editor.fromReq);
+  const online = rq && isOrder(rq);
+  const error = invoiceError(d); if (error) return island(error);
+  if (online && (totals(d).total !== rq.total || totals(d).paid !== rq.total)) return island('مبلغ فاکتور باید با سفارش سایت یکی باشد');
+  const old = S.invoices.find(i => i.id === d.id);
+  if (!online) for (const id of new Set(d.items.map(it => it.productId).filter(Boolean))) {
+    const p = S.products.find(x => x.id === id);
+    const qty = items => (items || []).filter(it => it.productId === id).reduce((a,it)=>a+(it.qty||1),0);
+    if (qty(d.items) > (p ? unitsFor(p).left : 0) + qty(old?.items)) return island('تعداد فروش از موجودی آماده بیشتر است؛ موجودی را بررسی کنید');
+  }
+  editor.saving = true;
+  try {
   const t = totals(d);
   const undo = await snap({ invoices: [d.id], products: d.items.map(it => it.productId).filter(Boolean) });
   // When it was paid in full: sales and ready counts are worked out from this.
@@ -529,11 +559,11 @@ async function saveInvoice() {
   if (t.status === 'paid') for (const it of d.items) if (it.cost == null) it.cost = costOf(it, d);
   // The buyer is a customer (found by phone, then name, or made new).
   const c = await linkCustomer(d.customer.name, d.customer.phone);
-  if (S.inv.fromReq) {
-    const rq = S.requests.find(x => x.id === S.inv.fromReq);
+  if (editor.fromReq) {
+    const rq = S.requests.find(x => x.id === editor.fromReq);
     // A site order: confirming the payment is this invoice; the order moves to «paid».
     const more = rq && isOrder(rq) ? { stage: 'paid', stageAt: { ...(rq.stageAt || {}), paid: new Date().toISOString() } } : {};
-    await markRequest(S.inv.fromReq, 'invoice', { invoiceId: d.id, ...more }); S.inv.fromReq = null;
+    await markRequest(editor.fromReq, 'invoice', { invoiceId: d.id, ...more }); editor.fromReq = null;
   }
   d.customerId = c ? c.id : null;
   // A custom order's invoice paid in full: the order is delivered.
@@ -550,6 +580,7 @@ async function saveInvoice() {
   logEvent(`فاکتور ${noFa(d.no)} را ${S.inv && S.inv.edit ? 'به‌روز کرد' : 'ساخت'}${d.customer.name ? ` برای ${d.customer.name}` : ''}؛ ${plain(t.total)} تومان، ${STATUS_NAME[t.status]}`);
   await showInvoice(d.id);
   offerUndo(t.status === 'paid' ? 'فاکتور ساخته شد؛ فروش ثبت شد' : 'فاکتور ساخته شد؛ محصول رزرو شد', async () => { closeSheet(); if (ordUndo) await ordUndo(); await undo(); });
+  } finally { editor.saving = false; }
 }
 
 // ---------- customers and custom orders (CRM) ----------
@@ -701,15 +732,26 @@ async function saveCustomer() {
 }
 
 // --- one custom order ---
+const depositText = (r, entered, dep) => { const b = depositBalance(r.final, entered, dep?.value); return b.valid ? iso(fmt(b.remaining)) + ' تومان' : 'مبلغ بیعانه را بررسی کنید'; };
 const DUE = [[7, 'یک هفته'], [14, 'دو هفته'], [21, 'سه هفته'], [30, 'یک ماه']];
 function openOrder(o, cust) {
   const c = o ? custOf(o.customerId) : cust;
   const d = o ? JSON.parse(JSON.stringify(o)) : { id: uid(), no: Math.max(0, ...S.orders.map(x => x.no || 0)) + 1, stage: 'request', customerId: c ? c.id : null, spec: null, due: null, note: '' };
-  S.ord = { d, edit: !!o, cname: c ? c.name : '', cphone: c ? c.phone || '' : '' };
+  S.ord = { d, edit: !!o, pick: !o && S.products.length > 0, cname: c ? c.name : '', cphone: c ? c.phone || '' : '' };
   S.cust = null; S.inv = null;
   if ($('#sheet').classList.contains('open')) drawOrder(); else { openSheet(''); drawOrder(); }
 }
+function drawOrderPicker() {
+  const h = S.products.map(p => {
+    const ph = p.photos?.[0] && urls.get(p.photos[0]), pr = shownPrice(p, S.settings);
+    return `<button class="sel-i" data-oproduct="${esc(p.id)}">${ph ? `<img src="${ph}" alt="">` : `<i class="noph">${esc(p.sub || '')}</i>`}<b>${esc(p.title || p.sub || 'محصول')}</b><small>${pr != null ? short(pr) : 'قیمت ثبت نشده'}</small></button>`;
+  }).join('');
+  $('#sheet .panel').innerHTML = `<div class="ed-top"><button class="x back" data-back aria-label="برگشت">${svg('back')}</button><span class="sec">سفارش تازه</span></div>
+  <h2 class="q">کدام محصول سفارش داده شده؟</h2><div class="sel">${h}</div>
+  <div class="ed-foot"><button class="btn ghost" data-ocustom>طرح کاملاً جدید / سفارش اختصاصی</button></div>`;
+}
 function drawOrder() {
+  if (S.ord.pick) return drawOrderPicker();
   const { d } = S.ord, sp = d.spec, r = orderPrice(d, S.settings), inv = orderInv(d), t = inv ? totals(inv) : null;
   const dep = suggestDeposit(r, S.settings.rounding || 100000);
   const si = STAGES.findIndex(s => s.id === d.stage);
@@ -727,6 +769,7 @@ function drawOrder() {
   const desc = sp ? [catOf(sp.cat) && sp.sub, matOf(sp.material) && sp.material !== 'none' ? matOf(sp.material).name : '', sp.weight ? `${sp.weight} گرم` : '', levelOf(sp.level) ? levelOf(sp.level).name : ''].filter(Boolean).join('، ') : '';
   h += `<p class="qn"><span class="n">۲</span>چه چیزی و چه قیمتی</p><div class="group">
     <button class="cell" data-ospec><span class="c-main"><b>${sp ? 'مشخصات و قیمت برآوردی' : 'مشخصات را وارد کنید'}</b><small>${sp ? say(desc) : 'نوع، فلز، وزن تقریبی، سطح کار؛ مثل ثبت محصول'}</small></span>${r.complete ? `<span class="amt">${short(r.final)}</span>` : ''}${svg('chev')}</button></div>`;
+  if (d.stage === 'request' && S.products.length) h += '<div class="chips quick"><button class="chip" data-opick>انتخاب از محصولات ثبت‌شده</button></div>';
   if (d.metal) h += `<p class="foot">${say(`قیمت فلز از روز بیعانه قفل است${d.metal.silver ? `: نقره هر گرم ${plain(d.metal.silver)} تومان` : ''}. ${d.stage === 'making' ? 'وقتی آماده شد، وزن واقعی را ثبت کنید.' : ''}`)}</p>`;
   // when
   if (isOpen(d)) {
@@ -737,12 +780,12 @@ function drawOrder() {
   // money: estimate, a fair deposit with its reason, what came in
   if (r.complete) {
     h += `<div class="stitle">پول</div><div class="group">
-      <div class="cell"><span>${d.stage === 'ready' || d.stage === 'done' ? 'قیمت نهایی (وزن واقعی)' : 'قیمت برآوردی'}</span><b class="amt">${iso(fmt(r.final))}</b></div>`;
+      <div class="cell"><span>${d.stage === 'ready' || d.stage === 'done' ? 'مبلغ نهایی فاکتور' : 'قیمت برآوردی'}</span><b class="amt">${iso(fmt(t ? t.total : r.final))}</b></div>`;
     if (!inv && d.stage === 'request' && dep) {
-      h += `<label class="cell"><span>بیعانه</span><input class="bare" data-onum="deposit" inputmode="numeric" placeholder="${fmt(dep.value)}" value="${d.deposit ? fmt(d.deposit) : ''}"><em class="u">تومان</em></label></div>
+      h += `<label class="cell"><span>بیعانه</span><input class="bare" data-onum="deposit" inputmode="numeric" placeholder="${fmt(dep.value)}" value="${d.deposit != null ? fmt(d.deposit) : ''}"><em class="u">تومان</em></label><div class="cell"><span>مانده تا تحویل</span><b id="deposit-balance">${depositText(r, d.deposit, dep)}</b></div></div>
         <p class="foot">${say(`پیشنهاد ${plain(dep.value)} تومان: بیشترِ نصف قیمت (${plain(dep.half)}) و هزینهٔ ساخت (${plain(dep.cost)})، تا اگر مشتری بعد از شروع ساخت انصراف داد، سین‌ژین ضرر نکند.`)}</p>`;
     } else if (t) {
-      h += `<div class="cell"><span>دریافت‌شده</span><b class="amt">${iso(fmt(t.paid))}</b></div>${t.remaining ? `<div class="cell"><span>مانده</span><b class="amt">${iso(fmt(Math.max(0, r.final - t.paid)))}</b></div>` : ''}</div>`;
+      h += `<div class="cell"><span>دریافت‌شده</span><b class="amt">${iso(fmt(t.paid))}</b></div>${t.remaining ? `<div class="cell"><span>مانده</span><b class="amt">${iso(fmt(t.remaining))}</b></div>` : ''}</div>`;
     } else h += `</div>`;
     if (isOpen(d)) h += `<p class="foot">${esc(TERMS)}</p>`;
   }
@@ -815,7 +858,9 @@ async function takeDeposit() {
   const o = S.ord.d, r = orderPrice(o, S.settings), dep = suggestDeposit(r, S.settings.rounding || 100000);
   if (!S.ord.cname.trim()) return island('نام مشتری را بنویسید');
   if (!r.complete) return island('اول مشخصات و قیمت برآوردی را کامل کنید');
-  const amount = o.deposit || dep.value, now = Date.now();
+  const balance = depositBalance(r.final, o.deposit, dep?.value);
+  if (!balance.valid) return island('بیعانه باید بیشتر از صفر و حداکثر مبلغ سفارش باشد');
+  const amount = balance.amount, now = Date.now();
   const undo = await snap({ orders: [o.id] });
   const c = await linkCustomer(S.ord.cname, S.ord.cphone);
   o.customerId = c.id;
@@ -832,8 +877,9 @@ async function takeDeposit() {
   await showInvoice(inv.id);
 }
 async function deliverOrder() {
-  const o = S.ord.d, inv = orderInv(o), r = orderPrice(o, S.settings);
-  if (!inv) return island('فاکتور این سفارش پیدا نشد');
+  const o = S.ord.d, existing = orderInv(o), r = orderPrice(o, S.settings);
+  if (!existing) return island('فاکتور این سفارش پیدا نشد');
+  const inv = structuredClone(existing);
   if (r.complete) { inv.items[0].price = r.final; inv.items[0].listPrice = r.final; }
   inv.paid = totals({ ...inv, paid: 0 }).total;  // whole amount received; Servin can change it before saving
   S.ord = null;
@@ -907,6 +953,8 @@ async function requestMain(act) {
   const who = { id: null, name: q.name, phone: q.phone || '' };
   if (act === 'order') {
     openOrder(null, who); S.ord.fromReq = q.id;
+    const p = S.products.find(x => x.id === q.productId);
+    if (p) { S.ord.d.spec = productOrderSpec(p); S.ord.d.sourceProductId = p.id; S.ord.pick = false; }
     S.ord.d.note = q.message ? q.message.split('\n').slice(0, 4).join('، ').slice(0, 200) : '';
     return drawOrder();
   }
@@ -1681,7 +1729,7 @@ function bind() {
     if ('back' in ds) return goBack();
     if ('refresh' in ds) return refresh(t);
     if ('undo' in ds) { const f = S.undo; S.undo = null; $('#undo').classList.remove('show'); if (f) { await f(); island('برگردانده شد'); } return; }
-    if ('close' in ds) { S.inv = null; S.preview = null; if (S.ed && S.ed.order) S.ed = null; S.ord = null; S.cust = null; S.exp = null; S.req = null; return S.ed ? closeEditor() : (closeSheet(), render()); }
+    if ('close' in ds) { if (S.inv?.saving) return; S.inv = null; S.preview = null; if (S.ed && S.ed.order) S.ed = null; S.ord = null; S.cust = null; S.exp = null; S.req = null; return S.ed ? closeEditor() : (closeSheet(), render()); }
     if ('new' in ds) return openEditor(null);
     if (ds.brm) {
       const [slot, id] = ds.brm.split('|'), BP = S.settings.brandPhotos || {};
@@ -1842,6 +1890,12 @@ function bind() {
     }
     if (S.ord && !S.ed) {
       const o = S.ord.d;
+      if ('opick' in ds && o.stage === 'request') { S.ord.pick = true; return drawOrder(); }
+      if ('ocustom' in ds) { S.ord.pick = false; o.spec = null; delete o.sourceProductId; return drawOrder(); }
+      if (ds.oproduct && o.stage === 'request') {
+        const p = S.products.find(x => x.id === ds.oproduct); if (!p) return;
+        o.spec = productOrderSpec(p); o.sourceProductId = p.id; S.ord.pick = false; return drawOrder();
+      }
       if ('ospec' in ds) return openSpec();
       if (ds.odue != null) { const n = Number(ds.odue); o.due = n ? new Date().setHours(12, 0, 0, 0) + n * 864e5 : null; S.ord.dueN = n || null; return drawOrder(); }
       if ('osave' in ds) {
@@ -1866,7 +1920,7 @@ function bind() {
     }
     if (ds.sell) { const id = ds.sell; await closeEditor(); return openInvoice(null, id); }
     if (ds.iview) return showInvoice(ds.iview);
-    if (ds.iedit) { const inv = S.invoices.find(i => i.id === ds.iedit); return openInvoice(inv); }
+    if (ds.iedit) { const inv = S.invoices.find(i => i.id === ds.iedit); if (S.requests.some(q => isOrder(q) && q.invoiceId === inv?.id)) return island('فاکتور سفارش پرداخت‌شده سایت قابل ویرایش مستقیم نیست'); return openInvoice(inv); }
     if ('ishare' in ds && S.preview) {
       const blob = await new Promise(r => S.preview.cv.toBlob(r, 'image/png'));
       const file = new File([blob], `seenzhin-${S.preview.inv.no}.png`, { type: 'image/png' });
@@ -1876,12 +1930,15 @@ function bind() {
     if ('iprint' in ds && S.preview) { $('#print').innerHTML = `<img src="${S.preview.cv.toDataURL('image/png')}" alt="">`; setTimeout(() => window.print(), 100); return; }
     if (S.inv) {
       const d = S.inv.d;
-      if (ds.itog) {
+      const siteLocked = S.requests.some(q => isOrder(q) && (q.id === S.inv.fromReq || q.invoiceId === d.id));
+      if ('ipreview' in ds) return previewInvoiceDraft();
+      if (ds.ireset != null && !siteLocked) { const it = d.items[Number(ds.ireset)]; if (it) it.price = it.listPrice; return drawInvoice(); }
+      if (ds.itog && !siteLocked && !d.orderId) {
         const i = d.items.findIndex(x => x.productId === ds.itog);
         if (i >= 0) d.items.splice(i, 1); else { const p = S.products.find(x => x.id === ds.itog); if (p) d.items.push(itemOf(p)); }
         return drawInvoice();
       }
-      if ('ifull' in ds) { d.paid = totals({ ...d, paid: 0 }).total; return drawInvoice(); }
+      if ('ifull' in ds && !siteLocked) { d.paid = totals({ ...d, paid: 0 }).total; return drawInvoice(); }
       if ('isave' in ds) return saveInvoice();
       if ('idel' in ds) {
         const undo = await snap({ invoices: [d.id] });
@@ -1966,7 +2023,8 @@ function bind() {
     }
     if (S.ord && !S.ed && (el.dataset.otext || el.dataset.onum)) {
       const k = el.dataset.otext || el.dataset.onum;
-      if (el.dataset.onum) { const v = parseNum(el.value); if (v != null) el.value = fmt(v); S.ord.d[k] = v; return; }
+      if (el.dataset.onum) { const v = parseNum(el.value); if (v != null) el.value = fmt(v); S.ord.d[k] = v;
+        const el2 = $('#deposit-balance'); if (el2) { const r = orderPrice(S.ord.d,S.settings); el2.innerHTML = depositText(r,v,suggestDeposit(r,S.settings.rounding||100000)); } return; }
       if (k === 'cname' || k === 'cphone') {
         S.ord[k] = el.value;
         // Picking a known name fills the phone.
@@ -1984,7 +2042,7 @@ function bind() {
       else d[key] = v;
       const sum = $('.inv-sum'); if (sum) sum.innerHTML = invSum(d);
       const sub = $('#inv-sub'); if (sub) sub.innerHTML = iso(fmt(totals(d).subtotal));
-      if (parts[0] === 'item') { const nt = $(`[data-note="${parts[1]}"]`); if (nt) nt.innerHTML = saleNote(d.items[+parts[1]]); }
+      if (parts[0] === 'item') { const nt = $(`[data-note="${parts[1]}"]`); if (nt) { const it=d.items[+parts[1]]; nt.innerHTML = saleNote(it)+' · جمع ردیف: '+tomanLine(it); } }
       return;
     }
     if (el.dataset.text && S.ed) { S.ed.d[el.dataset.text] = el.value; refreshFoot(); return; }

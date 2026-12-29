@@ -63,3 +63,16 @@ assert.ok(!trackMessage({ stage: 'done' }, { url: 'u' }).includes('u\n') && !tra
 assert.equal(trackMessage({ stage: 'cancelled' }), '');
 assert.ok(!trackMessage({ stage: 'deposit' }, {}).includes('حدود'), 'no date unless one was set');
 console.log('orders ok');
+
+// An existing design can seed a fresh custom order without sharing mutable data or stock identity.
+const { productOrderSpec, depositBalance } = await import('../js/orders.js');
+const product = {id:'sample',title:'نمونه',cat:'jewelry',sub:'انگشتر',material:'silver',level:'designed',weight:10,invoice:1000000,photos:['a'],stock:3,onSite:true,approved:{price:4000000}};
+const spec = productOrderSpec(product);
+assert.equal(orderPrice({spec},st).final,4000000);
+assert.equal(spec.id,undefined); assert.equal(spec.stock,undefined); assert.equal(spec.approved,undefined);
+spec.photos.push('b'); spec.weight=12;
+assert.deepEqual(product.photos,['a']); assert.equal(product.weight,10);
+assert.deepEqual(depositBalance(4000000,1500000,2000000),{amount:1500000,valid:true,remaining:2500000});
+assert.deepEqual(depositBalance(4000000,null,2000000),{amount:2000000,valid:true,remaining:2000000});
+assert.equal(depositBalance(4000000,4000001,2000000).valid,false);
+assert.equal(depositBalance(4000000,0,2000000).valid,false);

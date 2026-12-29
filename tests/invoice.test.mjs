@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {totals, invoiceError, invoiceLines} from '../js/invoice.js';
+const source = {approved:{price:14000000}, stock:3};
+const invoice={items:[{productId:'s1',title:'قطعه آزمایشی',listPrice:source.approved.price,price:source.approved.price,qty:2}],shipping:200000,discount:100000,paid:7000000};
+assert.equal(totals(invoice).total,28100000);
+invoice.items[0].price=12000000;
+assert.equal(invoiceError(invoice),null);
+assert.deepEqual([totals(invoice).total,totals(invoice).remaining,invoiceLines(invoice)[0].lineTotal],[24100000,17100000,24000000]);
+assert.equal(source.approved.price,14000000);
+assert.equal(invoice.items[0].listPrice,14000000);
+assert.ok(invoiceError({...invoice,paid:25000000}));
+assert.ok(invoiceError({...invoice,discount:25000000}));
+assert.ok(invoiceError({...invoice,items:[{price:null}]}));
+assert.ok(invoiceError({...invoice,items:[{price:100,qty:0}]}));
+assert.ok(invoiceError({...invoice,items:[{price:100,qty:1.5}]}));
+assert.ok(invoiceError({...invoice,items:[{price:-100}]}));
+console.log('manual invoice price, quantity, totals and payment validation ok');

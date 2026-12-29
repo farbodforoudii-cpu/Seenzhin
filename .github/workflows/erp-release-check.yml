@@ -1,0 +1,29 @@
+name: ERP release check
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'js/**'
+      - 'app.css'
+      - 'sw.js'
+      - 'tests/**'
+      - '.github/workflows/erp-release-check.yml'
+permissions:
+  contents: read
+jobs:
+  erp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/*.test.mjs
+      - run: npm install --no-save --no-package-lock playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - name: Synthetic invoice and order flow
+        run: |
+          python3 -m http.server 8771 --bind 127.0.0.1 >/tmp/seenzhin-server.log 2>&1 &
+          for i in $(seq 1 30); do if curl -fsS http://localhost:8771/ >/dev/null; then break; fi; sleep 1; done
+          node tests/e2e/servin-flow.cjs

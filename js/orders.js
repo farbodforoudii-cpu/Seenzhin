@@ -21,6 +21,19 @@ export const TERMS = 'بیعانه تا پیش از شروع ساخت کامل �
 export const orderSettings = (st, o) => (o.metal ? { ...st, prices: { ...st.prices, ...o.metal } } : st);
 export const orderPrice = (o, st) => price(o.spec || {}, orderSettings(st, o));
 
+// Copy only order specification fields, never product identity, stock, approval metadata or publication state.
+export function productOrderSpec(p) {
+  const keys = ['title', 'desc', 'cat', 'sub', 'level', 'material', 'weight', 'stone', 'invoice', 'hours', 'w', 'h', 'finalPrice'];
+  const spec = Object.fromEntries(keys.filter(k => p[k] !== undefined).map(k => [k, p[k]]));
+  spec.photos = Array.isArray(p.photos) ? [...p.photos] : [];
+  return spec;
+}
+export function depositBalance(final, entered, suggested) {
+  const amount = entered ?? suggested;
+  const valid = Number.isSafeInteger(final) && final > 0 && Number.isSafeInteger(amount) && amount > 0 && amount <= final;
+  return { amount, valid, remaining: valid ? final - amount : null };
+}
+
 // Deposit = the larger of half the estimate and the whole making cost (metal + stone + work), rounded up.
 // If the customer walks away after making starts, Seenzhin never carries the cost.
 export function suggestDeposit(r, step = 100000) {
