@@ -1,4 +1,4 @@
-import { sitePaymentRecord, isOrder } from './requests.js';
+import { sitePaymentRecord, siteCancelRecord, isOrder } from './requests.js';
 import { unitsOf } from './model.js';
 import { totals, invoiceError, nextNumber } from './invoice.js';
 // IndexedDB: products, photos (compressed JPEG blobs), invoices, customers, orders, log and key/value settings.
@@ -125,6 +125,26 @@ export async function confirmSitePayment(requestId, invoice, now = Date.now()) {
   });
   // Sync remains the existing per-record queue; no claim of server-side atomicity.
   note('invoices', [invoice.id]);
+  note('requests', [requestId]);
+  return updated;
+}
+
+// Re-read payment evidence and order under the same local transaction as confirmation.
+export async function cancelUnpaidSiteOrder(requestId, now = Date.now()) {
+  const database = await open();
+  const updated = await new Promise((resolve, reject) => {
+    const tx = database.transaction(['requests', 'invoices', 'receipts'], 'readwrite');
+    let failure, next;
+    tx.oncomplete = () => resolve(next);
+    tx.onabort = () => reject(failure || tx.error || new Error('site cancellation interrupted'));
+    const reqs = tx.objectStore('requests');
+    const order = reqs.get(requestId), invoices = tx.objectStore('invoices').getAll();
+    const receipts = tx.objectStore('receipts').getAll();
+    receipts.onsuccess = () => {
+      try { next = siteCancelRecord(order.result, receipts.result, invoices.result, now); reqs.put(next); }
+      catch (e) { failure = e; tx.abort(); }
+    };
+  });
   note('requests', [requestId]);
   return updated;
 }

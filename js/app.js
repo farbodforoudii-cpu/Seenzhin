@@ -1,4 +1,4 @@
-import { db, requestPersistence, restoreLocalBackup, confirmSitePayment, writeDirectInvoice, snapshotLocalBackup } from './db.js';
+import { db, requestPersistence, restoreLocalBackup, confirmSitePayment, cancelUnpaidSiteOrder, writeDirectInvoice, snapshotLocalBackup } from './db.js';
 import { prepareBackup } from './backup.js';
 import { readMarket, marketFreshness } from './market.js';
 import {
@@ -13,7 +13,7 @@ import { sync } from './sync.js';
 import { pushState, pushOn, pushOff, pushTest, isIOS } from './push.js';
 import { siteMissing, siteCatalog, catalogFile, siteDemand, siteFunnel } from './site.js';
 import { isEarring, singleSuggest, parseSizes, sizesText, newCollection, collectionOf, BASE_COLLECTIONS, isBaseCollection, autoCollection, DEFAULT_PREP, cardOk, shebaOk, cleanCard, cleanSheba, cardText, payMissing, POLICY_PARTS, BRAND_SLOTS, BRAND_TIPS, siteBrand } from './shopopts.js';
-import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch, sitePaymentRecord } from './requests.js';
+import { REQ_TYPE, REQ_STATUS, isNew, inbox, nextAct, isOrder, ORDER_STATUS, receiptsOf, orderStatus, orderOpen, orderTodo, receiptMatch, sitePaymentRecord, siteCancelError } from './requests.js';
 import { EXP, expOf, monthKey, monthName, shiftMonth, monthReport, invoiceCostOf, metalBought, recurringDue } from './money.js';
 import { STAGES, STAGE_NAME, TERMS, isOpen, refundable, orderSettings, orderPrice, productOrderSpec, depositBalance, suggestDeposit, orderProfit, normPhone, customerId, findCustomer, customerStats, orderAlerts, trackToken, trackUrl, trackMessage } from './orders.js';
 
@@ -1538,7 +1538,7 @@ function openSiteOrder(q) {
       ${q.note ? `<div class="cell col"><p class="rq-msg">${esc(q.note)}</p></div>` : ''}</div>
     <div class="chips quick">${q.phone ? `<a class="chip" href="tel:${esc(q.phone)}">تماس</a><a class="chip" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">واتس‌اپ</a>` : ''}<button class="chip" data-so="copyaddr">کپی نشانی</button></div>
     ${st === 'making' ? `<div class="group"><label class="cell"><span>کد رهگیری پست</span><input class="bare ltr" data-sotrack="1" value="${esc(S.soTrack ?? q.tracking ?? '')}" placeholder="اختیاری" dir="ltr"></label></div>` : q.tracking ? `<div class="group"><div class="cell"><span>کد رهگیری</span><b class="ltr">${esc(q.tracking)}</b></div></div>` : ''}
-    ${S.reqMore ? `<div class="group more-menu">${st === 'review' ? '<button class="cell danger" data-so="reject"><span>فیش تأیید نشد</span></button>' : ''}${!['delivered', 'cancelled'].includes(st) ? '<button class="cell danger" data-so="cancel"><span>لغو سفارش</span></button>' : ''}<button class="cell" data-rstatus="archived"><span>بایگانی</span></button></div>` : ''}
+    ${S.reqMore ? `<div class="group more-menu">${st === 'review' ? '<button class="cell danger" data-so="reject"><span>فیش تأیید نشد</span></button>' : ''}${!siteCancelError(q, R, S.invoices) ? '<button class="cell danger" data-so="cancel"><span>لغو سفارش بدون پرداخت</span></button>' : !['delivered', 'cancelled'].includes(st) ? '<p class="foot">لغو این سفارش نیاز به بررسی پرداخت و تسویه دارد.</p>' : ''}<button class="cell" data-rstatus="archived"><span>بایگانی</span></button></div>` : ''}
     <p class="foot">${st === 'review' ? 'مبلغ و شمارهٔ پیگیری را با پیامک یا اپ بانک مقایسه کنید. «پرداخت تأیید شد» فاکتور را با همین اثرها باز می‌کند؛ با ذخیرهٔ آن فروش ثبت می‌شود.' : st === 'await' ? 'مشتری هنوز فیش نفرستاده. اگر پول را جای دیگری گرفتید، همان «پرداخت تأیید شد» را بزنید.' : 'مشتری همین وضعیت را در حساب خودش در سایت می‌بیند.'}</p>
     <div class="ed-foot"><button class="btn ghost more" data-rmore>${S.reqMore ? 'بستن' : 'بیشتر'}</button>${main ? `<button class="btn" data-so="${main[0]}">${main[1]}</button>` : ''}</div>`);
 }
@@ -1557,9 +1557,21 @@ async function siteOrderAct(act) {
     d.shipping = q.shipping || null; d.paid = q.total; d.note = `سفارش ${q.code} از سایت`;
     return drawInvoice();
   }
+  if (act === 'cancel') {
+    try {
+      const updated = await cancelUnpaidSiteOrder(q.id);
+      await load(); S.reqMore = false; openSiteOrder(updated); render();
+      logEvent(`سفارش سایت ${faDigits(q.code)} بدون پرداخت لغو شد`);
+      island('سفارش بدون پرداخت لغو شد');
+    } catch (e) {
+      await load(); const latest = S.requests.find(x => x.id === q.id);
+      if (latest) openSiteOrder(latest);
+      island(e.code === 'site-cancel-receipt' ? 'ابتدا فیش و پرداخت را بررسی کنید' : 'وضعیت سفارش تغییر کرده؛ لغو ساده ممکن نیست');
+    }
+    return;
+  }
   const now = new Date().toISOString(), undo = await snap({ requests: [q.id] });
   if (act === 'reject') { Object.assign(q, { rejectedAt: now, rejectNote: 'فیش با سفارش نمی‌خواند؛ لطفاً فیش درست را بفرستید یا پیام بدهید.' }); }
-  else if (act === 'cancel') { q.stage = 'cancelled'; q.stageAt = { ...(q.stageAt || {}), cancelled: now }; q.status = q.status === 'new' ? 'answered' : q.status; }
   else if (['making', 'shipped', 'delivered'].includes(act)) {
     q.stage = act; q.stageAt = { ...(q.stageAt || {}), [act]: now };
     if (act === 'shipped' && S.soTrack != null) q.tracking = S.soTrack.trim() || null;

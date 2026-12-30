@@ -49,3 +49,20 @@ export function sitePaymentRecord(q, invoice, now = Date.now()) {
   return { ...q, status: 'invoice', invoiceId: invoice.id, stage: 'paid',
     stageAt: { ...(q.stageAt || {}), paid: at }, updatedAt: at };
 }
+
+// Simple cancellation must never hide received money or invalidate a paid invoice.
+// A receipt is not proof of payment, but requires reconciliation before cancellation.
+export function siteCancelError(q, receipts = [], invoices = []) {
+  if (!isOrder(q) || (q.stage ?? 'await') !== 'await' || q.invoiceId ||
+      ['archived', 'spam'].includes(q.status) ||
+      invoices.some(i => i.siteOrderId === q.id || i.id === 'site-' + q.id)) return 'site-cancel-state';
+  if (receiptsOf(q, receipts).length) return 'site-cancel-receipt';
+  return null;
+}
+export function siteCancelRecord(q, receipts, invoices, now = Date.now()) {
+  const code = siteCancelError(q, receipts, invoices);
+  if (code) throw Object.assign(new Error(code), { code });
+  const at = new Date(now).toISOString();
+  return { ...q, stage: 'cancelled', stageAt: { ...(q.stageAt || {}), cancelled: at },
+    status: q.status === 'new' ? 'answered' : q.status, updatedAt: at };
+}
