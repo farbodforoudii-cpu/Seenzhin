@@ -26,3 +26,17 @@ assert.deepEqual(c2.policy, { shipping: 'پیشتاز' });
 // …and in the shape the server really sends (seenzhin_site_catalog: only switched-on parts, as text).
 assert.deepEqual(buildCatalog({ ...src, policy: { shipping: 'پیشتاز', exchange: ' ' } }).policy, { shipping: 'پیشتاز' });
 console.log('site sync ok');
+
+// A hidden source row must not shift another product's approved price onto a visible row.
+const hidden = { ...src.products[0], id: 'hidden', onSite: false, approved: { price: 99000000 } };
+const signed = { ...src.products[0], id: 'signed', role: 'signature', approved: { price: 12300000 } };
+const badPrice = { ...src.products[0], id: 'bad', approved: { price: Infinity } };
+const noPrice = { ...src.products[2], id: 'no-price' };
+for (const products of [[hidden, signed, noPrice, badPrice], [signed, hidden, badPrice, noPrice]]) {
+  const built = buildCatalog({ ...src, products });
+  assert.equal(built.items.length, 3);
+  assert.deepEqual(Object.fromEntries(built.items.map(p => [p.id, p.price])),
+    { signed: 12300000, 'no-price': null, bad: null });
+  assert.equal(built.items.find(p => p.id === 'signed').role, 'signature');
+}
+console.log('catalog prices by product ID ok');

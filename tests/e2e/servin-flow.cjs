@@ -1,6 +1,7 @@
 // Isolated local browser only; synthetic data, no production calls.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+const poll=require('./poll.cjs');
 (async()=>{
  const browser=await chromium.launch();
  try {
@@ -25,7 +26,7 @@ const assert=require('node:assert/strict');
   await page.click('[data-back] >> nth=1');
   await page.fill('[data-inum="item:0:price"]','4100000');
   await page.click('[data-ifull]');await page.click('[data-isave]');
-  await page.waitForFunction(async()=> (await (await import('/js/db.js')).db.all('invoices')).length===1);
+  await poll(async()=> (await read('invoices')).length===1);
   const [inv]=await read('invoices'); assert.equal(inv.items[0].price,4100000);
   assert.equal((await read('products'))[0].approved.price,6000000);
   await page.waitForSelector('img[alt="فاکتور"]');await page.click('[data-back]');
@@ -35,7 +36,7 @@ const assert=require('node:assert/strict');
   await page.click('[data-odue="14"]');await page.fill('[data-onum="deposit"]','2000000');
   assert.match(await page.locator('#deposit-balance').innerText(),/۳٬۰۰۰٬۰۰۰/);
   await page.click('[data-odeposit]');
-  await page.waitForFunction(async()=> (await (await import('/js/db.js')).db.all('orders')).length===1);
+  await poll(async()=> (await read('orders')).length===1);
   const [o]=await read('orders'); assert.equal(o.sourceProductId,'demo-sz');assert.equal(o.spec.weight,10);assert.equal(o.spec.invoice,1000000);assert.equal(o.deposit,2000000);
   assert.equal((await read('products'))[0].approved.price,6000000);
   console.log('Servin manual invoice, unpaid draft, product picker and deposit passed');

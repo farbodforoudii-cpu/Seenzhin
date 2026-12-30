@@ -128,8 +128,62 @@ const liveUrl = new URL('../site/data/catalog.json', import.meta.url);
 const live = JSON.parse(readFileSync(existsSync(liveUrl) ? liveUrl : new URL('./fixtures/site-sample-catalog.json', import.meta.url)));
 assert.ok(catalogOk(live) && live.app === 'seenzhin' && live.v === 1);
 assert.equal(normalize(live).length, live.items.length);
-const PUBLIC = ['id', 'title', 'desc', 'category', 'type', 'material', 'weight', 'price', 'availability', 'photos', 'collection', 'single', 'sizes'];
-for (const it of live.items) for (const k of Object.keys(it)) assert.ok(PUBLIC.includes(k), `catalog field «${k}» is not public`);
+// Contract decisions 33, 37, 40–41: role is the public product line; dims is
+// the panel's size. Legacy clasp is accepted only as a public display string.
+// Independent allowlist: don't derive validation from the exporter itself.
+const PUBLIC = ['id', 'title', 'desc', 'category', 'type', 'material', 'weight', 'price', 'availability', 'photos', 'collection', 'single', 'sizes', 'role', 'dims', 'clasp'];
+const allowedKeys = (obj, allowed, label) => {
+  assert.ok(obj && typeof obj === 'object' && !Array.isArray(obj), label + ' must be an object');
+  for (const k of Object.keys(obj)) assert.ok(allowed.includes(k), `${label} field «${k}» is not public`);
+};
+const textOrNull = v => v == null || typeof v === 'string';
+const publicPhoto = photo => {
+  allowedKeys(photo, ['id', 'url', 'small'], 'photo');
+  assert.ok(Object.values(photo).every(v => typeof v === 'string'), 'photo fields must be text');
+};
+function validatePublicCatalog(file) {
+  allowedKeys(file, ['app', 'kind', 'v', 'at', 'currency', 'items', 'collections', 'prep', 'policy', 'brand'], 'catalog');
+  for (const it of file.items) {
+    allowedKeys(it, PUBLIC, 'catalog item');
+    for (const k of ['id', 'title', 'desc', 'category', 'type', 'material', 'availability', 'collection', 'dims', 'clasp'])
+      assert.ok(textOrNull(it[k]), k + ' must be text');
+    for (const k of ['weight', 'price', 'single'])
+      assert.ok(it[k] == null || (typeof it[k] === 'number' && Number.isFinite(it[k])), k + ' must be numeric');
+    if (it.role != null) assert.ok(['', 'signature', 'regular', 'entry', 'statement', 'ashna'].includes(it.role), 'unknown public product line');
+    for (const ph of it.photos || []) publicPhoto(ph);
+    for (const sz of it.sizes || []) {
+      allowedKeys(sz, ['v', 'ready'], 'size');
+      assert.ok(typeof sz.v === 'string' && typeof sz.ready === 'boolean');
+    }
+  }
+  for (const c of file.collections || []) {
+    allowedKeys(c, ['id', 'name', 'desc', 'status'], 'collection');
+    assert.ok(Object.values(c).every(v => typeof v === 'string'));
+  }
+  if (file.prep) {
+    allowedKeys(file.prep, ['min', 'max'], 'prep');
+    assert.ok(Object.values(file.prep).every(v => typeof v === 'number' && Number.isFinite(v)));
+  }
+  if (file.policy) {
+    allowedKeys(file.policy, ['shipping', 'exchange', 'services', 'packaging'], 'policy');
+    assert.ok(Object.values(file.policy).every(v => typeof v === 'string'));
+  }
+  if (file.brand) {
+    allowedKeys(file.brand, ['hero', 'ashna', 'packaging', 'process', 'style', 'about'], 'brand');
+    for (const photos of Object.values(file.brand)) for (const ph of photos) publicPhoto(ph);
+  }
+}
+validatePublicCatalog(live);
+// Exercise the current contract even when the committed snapshot is older.
+const current = { ...live, items: [{ id: 'synthetic', title: 'test', role: 'signature', dims: '30 × 40',
+  photos: [{ id: 'p', url: 'img/p/p.jpg', small: 'img/p/p-s.jpg' }], sizes: [{ v: '52', ready: true }] }] };
+validatePublicCatalog(current);
+for (const forbidden of ['invoice', 'cost', 'stock', 'customer', 'approved', 'factors']) {
+  assert.throws(() => validatePublicCatalog({ ...current, items: [{ ...current.items[0], [forbidden]: 1 }] }), /not public/);
+}
+assert.throws(() => validatePublicCatalog({ ...current, items: [{ ...current.items[0], sizes: [{ v: '52', ready: true, cost: 1 }] }] }), /not public/);
+assert.throws(() => validatePublicCatalog({ ...current, items: [{ ...current.items[0], photos: [{ id: 'p', url: 'p.jpg', customer: 'synthetic' }] }] }), /not public/);
+assert.throws(() => validatePublicCatalog({ ...current, customers: [] }), /not public/);
 console.log('site core ok');
 {
   // Small copies: used when the catalog has them, the full photo otherwise; same order as the photos.

@@ -32,7 +32,7 @@ const fa = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '٬').replace(/\d/g, 
       ok(await pg.locator('.slide img').count() >= 1, 'live: photos still from the saved catalog');
       await pg.goto('http://localhost:8771/site/#/shop'); await pg.waitForTimeout(600);
       ok(await pg.locator('.card').count() === saved.items.length - 1 && !(await pg.locator(`[href="#/p/${gone.id}"]`).count()), 'live: piece taken off the site disappears');
-      ok((await pg.locator('[data-navcoll]').evaluateAll(l => l.length > 0 && l.every(a => !a.hidden))), 'live: «مجموعه‌ها» appears as soon as a collection exists');
+      ok(await pg.locator('[data-navc][href="#/collection/ashna"]').count() >= 1, 'live: ASHNA collection link appears in navigation');
       await pg.goto(`http://localhost:8771/site/#/p/${ear.id}`); await pg.waitForTimeout(600);
       ok(await pg.locator('label.radio', { hasText: 'لنگهٔ تک' }).count() === 1, 'live: single earring option shows');
       await pg.screenshot({ path: OUT + 'live-earring.png' });

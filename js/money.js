@@ -3,6 +3,8 @@
 // workshop, team wages) shows in the month's cash; in profit it counts through the making cost of what was sold,
 // so nothing is counted twice. Selling and fixed costs come straight off the month's profit.
 import { totals } from './invoice.js';
+import { price } from './model.js';
+import { orderPrice } from './orders.js';
 
 export const EXP = [
   { id: 'metal', name: 'خرید فلز', group: 'make', hint: 'نقره یا طلا، با گرم' },
@@ -33,6 +35,13 @@ export function shiftMonth(key, n) {
 const MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
 export const monthName = key => { const [y, m] = key.split('-').map(Number); return `${MONTHS[m - 1]} ${y}`; };
 
+// One shared cost rule for ERP and authorized read-only reports.
+export function invoiceCostOf(item, invoice, {products,orders,settings}) {
+  if (item.cost != null) return item.cost;
+  if (item.productId) { const p=products.find(x=>x.id===item.productId); return p ? price(p,settings).cost : null; }
+  if (invoice.orderId) { const o=orders.find(x=>x.id===invoice.orderId); return o ? (o.stage==='cancelled' ? o.spentCost??null : orderPrice(o,settings).cost) : null; }
+  return null;
+}
 // A sale counts in the month it was settled. costOf(item, invoice) → making cost, or null when unknown.
 export function monthReport(key, invoices, expenses, costOf) {
   const sales = invoices.filter(i => totals(i).status === 'paid' && monthKey(i.paidAt || i.date) === key);

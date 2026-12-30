@@ -1,3 +1,6 @@
+import { sitePaymentRecord, siteCancelRecord, isOrder } from './requests.js';
+import { unitsOf } from './model.js';
+import { totals, invoiceError, nextNumber } from './invoice.js';
 // IndexedDB: products, photos (compressed JPEG blobs), invoices, customers, orders, log and key/value settings.
 const DB_NAME = 'seenzhin';
 const VERSION = 8; // 2: invoices, 3: activity log, 4: customers and orders, 5: expenses, 6: site requests, 7: site signals, 8: payment receipts
@@ -55,4 +58,138 @@ export const db = {
 export async function requestPersistence() {
   try { if (navigator.storage && navigator.storage.persist) return await navigator.storage.persist(); } catch { /* unsupported */ }
   return false;
+}
+
+// Consistent export: capture one readonly transaction, never export sync credentials or queues.
+export const BACKUP_STORES = ['products','photos','invoices','customers','orders','expenses','requests','receipts','signals','log'];
+export async function snapshotLocalBackup() {
+  const database = await open();
+  return new Promise((resolve,reject)=>{
+    const tx=database.transaction(['kv',...BACKUP_STORES],'readonly');
+    const kv=tx.objectStore('kv');
+    const settings=kv.get('settings'),logo=kv.get('logo');
+    const rows=Object.fromEntries(BACKUP_STORES.map(name=>[name,tx.objectStore(name).getAll()]));
+    tx.oncomplete=()=>resolve({records:Object.fromEntries(Object.entries(rows).map(([name,r])=>[name,r.result])),settings:settings.result,logo:logo.result??null});
+    tx.onabort=()=>reject(tx.error||new Error('backup interrupted'));
+  });
+}
+// A local restore must replace all included stores together and must not enqueue sync writes.
+export async function restoreLocalBackup(records, settings, logo) {
+  const database = await open();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(['kv', ...Object.keys(records)], 'readwrite');
+    let failure;
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(failure || transaction.error || new Error('restore interrupted'));
+    const kv = transaction.objectStore('kv');
+    const check = kv.get('syncKey');
+    check.onsuccess = () => {
+      try {
+        if (check.result) throw Object.assign(new Error('restore requires offline storage'), { code: 'restore-sync-active' });
+        for (const [name, rows] of Object.entries(records)) {
+          const store = transaction.objectStore(name);
+          store.clear();
+          for (const row of rows) store.add(row);
+        }
+        if (settings !== undefined) kv.put(settings, 'settings');
+        if (logo !== undefined) { if (logo === null) kv.delete('logo'); else kv.put(logo, 'logo'); }
+      } catch (error) {
+        failure = error;
+        transaction.abort();
+      }
+    };
+  });
+}
+
+
+// One IndexedDB transaction: a paid site request never becomes detached from its invoice.
+// A second local confirmation re-reads the request inside the transaction and aborts.
+export async function confirmSitePayment(requestId, invoice, now = Date.now()) {
+  const database = await open();
+  const updated = await new Promise((resolve, reject) => {
+    const tx = database.transaction(['requests', 'invoices'], 'readwrite');
+    let failure, next;
+    tx.oncomplete = () => resolve(next);
+    tx.onabort = () => reject(failure || tx.error || new Error('site payment interrupted'));
+    const reqs = tx.objectStore('requests');
+    const read = reqs.get(requestId);
+    const existing = tx.objectStore('invoices').getAll();
+    existing.onsuccess = () => {
+      try {
+        next = sitePaymentRecord(read.result, invoice, now);
+        invoice.no = nextNumber(existing.result, new Date(invoice.date ?? now));
+        tx.objectStore('invoices').add(invoice); // never overwrite an existing payment
+        reqs.put(next);
+      } catch (e) { failure = e; tx.abort(); }
+    };
+  });
+  // Sync remains the existing per-record queue; no claim of server-side atomicity.
+  note('invoices', [invoice.id]);
+  note('requests', [requestId]);
+  return updated;
+}
+
+// Re-read payment evidence and order under the same local transaction as confirmation.
+export async function cancelUnpaidSiteOrder(requestId, now = Date.now()) {
+  const database = await open();
+  const updated = await new Promise((resolve, reject) => {
+    const tx = database.transaction(['requests', 'invoices', 'receipts'], 'readwrite');
+    let failure, next;
+    tx.oncomplete = () => resolve(next);
+    tx.onabort = () => reject(failure || tx.error || new Error('site cancellation interrupted'));
+    const reqs = tx.objectStore('requests');
+    const order = reqs.get(requestId), invoices = tx.objectStore('invoices').getAll();
+    const receipts = tx.objectStore('receipts').getAll();
+    receipts.onsuccess = () => {
+      try { next = siteCancelRecord(order.result, receipts.result, invoices.result, now); reqs.put(next); }
+      catch (e) { failure = e; tx.abort(); }
+    };
+  });
+  note('requests', [requestId]);
+  return updated;
+}
+
+// Local sales share one read/write transaction, including all products and invoices.
+// This serializes conflicting tabs on the same origin; the remote sync protocol is unchanged.
+const fail = code => Object.assign(new Error(code), { code });
+export async function writeDirectInvoice(id, replacement, expected, { undo = false } = {}) {
+  const database = await open();
+  const saved = replacement ? structuredClone(replacement) : null;
+  return new Promise((resolve, reject) => {
+    const tx = database.transaction(['products', 'invoices', 'requests'], 'readwrite');
+    const invoices = tx.objectStore('invoices');
+    const all = invoices.getAll(), products = tx.objectStore('products').getAll(), requests = tx.objectStore('requests').getAll();
+    let failure, previous;
+    tx.onabort = () => reject(failure || tx.error || fail('invoice-write'));
+    tx.oncomplete = () => { note('invoices', [id], !saved); resolve({ saved, previous }); };
+    requests.onsuccess = () => {
+      try {
+        previous = all.result.find(i => i.id === id) || null;
+        if (JSON.stringify(previous) !== JSON.stringify(expected ?? null)) throw fail('invoice-conflict');
+        if ([previous, saved].some(i => i?.orderId || i?.siteOrderId) ||
+            requests.result.some(q => isOrder(q) && q.invoiceId === id)) throw fail('invoice-linked');
+        if (saved) {
+          if (saved.id !== id || invoiceError(saved)) throw fail('invoice-invalid');
+          if (!previous && !undo) saved.no = nextNumber(all.result, new Date(saved.date));
+          if (!undo && totals(saved).status === 'paid' && (!previous || totals(previous).status !== 'paid')) {
+            const stockTimes = products.result.filter(p=>saved.items.some(it=>it.productId===p.id)).map(p=>p.stockAt||0);
+            saved.paidAt = Math.max(Date.now(), ...stockTimes.map(t=>t+1));
+          }
+          const ids = new Set([...(previous?.items || []), ...saved.items].map(it => it.productId).filter(Boolean));
+          const paid = i => totals(i).status === 'paid';
+          for (const productId of ids) {
+            const p = products.result.find(p => p.id === productId);
+            const quantity = i => (i?.items || []).filter(it => it.productId === productId).reduce((a,it)=>a+(it.qty||1),0);
+            if (!p) { if (quantity(saved) > quantity(previous)) throw fail('invoice-stock'); continue; }
+            const consumes = i => !i ? 0 : paid(i) && (i.paidAt ?? i.date) <= (p.stockAt || 0) ? 0 : quantity(i);
+            // Retrospective edits may change the price, but not the historical count.
+            if (previous && paid(previous) && (previous.paidAt ?? previous.date) <= (p.stockAt || 0) &&
+                quantity(previous) !== quantity(saved)) throw fail('invoice-historical-stock');
+            if (consumes(saved) - consumes(previous) > unitsOf(p, all.result, paid).left) throw fail('invoice-stock');
+          }
+          invoices.put(saved);
+        } else invoices.delete(id);
+      } catch (e) { failure = e; tx.abort(); }
+    };
+  });
 }

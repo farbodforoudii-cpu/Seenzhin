@@ -23,7 +23,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
       // Last month's rent, marked monthly.
       await put('expenses', { id: 'x0', cat: 'rent', amount: 5000000, date: now - 30 * 864e5, monthly: true, note: 'کارگاه' });
     });
-    await pg.reload(); await pg.waitForTimeout(1000);
+    await pg.reload();
+    await pg.locator('[data-tab="money"]').waitFor({ state: 'visible' });
     const tabsFit = await pg.evaluate(() => { const r = document.querySelector('#tabs .inner').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; });
     ok(tabsFit, scheme + ': five tabs fit the phone width');
     await pg.click('[data-tab="money"]'); await pg.waitForTimeout(500);
@@ -40,7 +41,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     await pg.click('[data-xsave]'); await pg.waitForTimeout(500);
     await pg.click('[data-xnew] >> nth=0'); await pg.waitForTimeout(300);
     await pg.click('[data-xcat="packaging"]'); await pg.fill('[data-xnum="amount"]', '200000'); await pg.dispatchEvent('[data-xnum="amount"]', 'input');
-    await pg.click('[data-xsave]'); await pg.waitForTimeout(600);
+    await pg.click('[data-xsave]');
+    await pg.locator('#sheet.open').waitFor({ state: 'hidden' });
     await pg.screenshot({ path: OUT + scheme + '-money.png' });
     await pg.screenshot({ path: OUT + scheme + '-money-full.png', fullPage: true });
     const txt = (await pg.locator('#view').innerText()).replace(/\s+/g, ' ');

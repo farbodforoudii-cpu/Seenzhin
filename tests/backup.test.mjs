@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {prepareBackup} from '../js/backup.js';
+import {BACKUP_STORES} from '../js/db.js';
+const empty=Object.fromEntries(BACKUP_STORES.map(k=>[k,[]]));
+const data={app:'seenzhin',v:2,...empty,settings:{prices:{silver:100}},logo:null};
+const parsed=await prepareBackup(data);
+assert.deepEqual(parsed.records,empty);
+assert.equal(parsed.logo,null);
+await assert.rejects(prepareBackup({...data,orders:undefined}),/incomplete/);
+await assert.rejects(prepareBackup({...data,products:[{id:'one'},{id:'one'}]}),/invalid backup record/);
+await assert.rejects(prepareBackup({...data,logo:'https://example.com/image'}),/invalid backup image/);
+const old=await prepareBackup({app:'seenzhin',v:1,products:[]});
+assert.equal(old.logo,undefined);
+assert.equal(old.records.orders,undefined);
+console.log('Complete v2 backup validation and backward-compatible v1 import passed');
